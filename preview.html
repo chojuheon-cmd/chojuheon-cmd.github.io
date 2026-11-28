@@ -13,8 +13,8 @@
   .cap{font-size:12px;font-weight:700;color:#41505f;letter-spacing:.02em}
   iframe{border:1px solid #b9c2cd;border-radius:10px;background:#fff;
          box-shadow:0 8px 22px rgba(18,36,58,.14)}
-  .cover iframe{width:390px;height:1520px}
-  .main iframe{width:720px;height:1520px}
+  .cover iframe{width:390px;height:2000px}
+  .main iframe{width:720px;height:2000px}
 </style>
 </head>
 <body>
@@ -24,15 +24,7 @@
   </div>
   <div class="pane main">
     <div class="cap">펼쳤을 때 · 720px (메인 화면)</div>
-    <iframe id="paneB" title="720px 미리보기" loading="eager"></iframe>
+    <iframe id="paneB" src="./" title="720px 미리보기" loading="eager"></iframe>
   </div>
-<script>
-  /* 두 번째 iframe은 첫 번째 주소를 그대로 쓴다 (서버가 첫 한 곳만 치환하기 때문) */
-  (function () {
-    var a = document.getElementById("paneA");
-    var b = document.getElementById("paneB");
-    if (a && b) b.src = a.getAttribute("src");
-  });
-</script>
 </body>
 </html>
