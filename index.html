@@ -778,7 +778,7 @@ function render(){
   el("viewSummary").hidden = S.view !== "summary";
   el("viewList").hidden = S.view !== "list";
   el("viewFixed").hidden = S.view !== "fixed";
-  el("fab").hidden = S.view === "fixed";
+  el("fab").hidden = false;
 }
 
 function switchView(v){
