@@ -272,6 +272,36 @@
     background:rgba(18,36,58,.94); color:#fff; font-size:13px; padding:10px 16px; border-radius:999px;
     max-width:88vw; text-align:center;
   }
+
+  /* ---------- 수정·삭제 모달 ---------- */
+  .ic[disabled]{opacity:.55}
+  .duo{display:flex; gap:6px; min-width:0}
+  .duo input{flex:1 1 0; min-width:0}
+  .duo .tm{flex:0 0 104px}
+  .acts{display:flex; gap:8px; margin-top:12px}
+  .acts .submit{flex:1 1 auto; margin-top:0}
+  .delbtn{
+    height:48px; border:1px solid #efc8c0; background:#fff5f3; color:#a3341f; border-radius:12px;
+    font-size:15px; font-weight:800; padding:0 15px; font-family:inherit; cursor:pointer; white-space:nowrap;
+  }
+  .delbtn:active{transform:scale(.99)}
+  .delbtn.solid{background:#c0392b; border-color:#c0392b; color:#fff; flex:1 1 auto}
+  .delbtn[disabled]{opacity:.6}
+  .acts .quiet{height:48px; flex:0 0 88px; border:1px solid var(--line); background:#fff; color:var(--ink2);
+    border-radius:12px; font-size:14px; font-weight:600; font-family:inherit; cursor:pointer}
+  .warnbox{
+    background:#fff5f3; border:1px solid #f3d3cc; color:#a3341f; border-radius:12px;
+    padding:11px 13px; font-size:13px; line-height:1.45; margin-top:10px;
+  }
+  .warnbox b{display:block; font-size:13.5px; margin-top:3px; color:#8a2b18}
+  .frow.asbtn{
+    border:0; border-top:1px solid var(--line); background:transparent; width:100%;
+    text-align:left; font:inherit; color:inherit; cursor:pointer;
+  }
+  .frow.asbtn:first-child{border-top:0}
+  .frow.asbtn:active{opacity:.6}
+  .frow.asbtn .fn b.tap{color:var(--blue)}
+  .tapnote{font-size:11px; color:var(--muted); text-align:right; margin:-2px 0 6px}
 </style>
 </head>
 <body>
@@ -384,6 +414,57 @@ async function sendAdd(payload){
     const q = Object.keys(payload).map(k => k + "=" + encodeURIComponent(payload[k])).join("&");
     try {
       const r2 = await fetch(API_URL + "?action=add&key=" + encodeURIComponent(storedKey()) + "&" + q + "&t=" + Date.now(), { cache: "no-store" });
+      const j2 = await r2.json();
+      if (j2 && typeof j2.ok === "boolean") return j2;
+    } catch (e2){}
+    return { ok: false, error: "network", uncertain: true };
+  }
+}
+
+/* 수정·삭제 요청 (POST, 막힐 때만 같은 열쇠로 GET 보조 경로) */
+const ACTION_FN = {
+  editExpense: "apiEditExpense",
+  deleteExpense: "apiDeleteExpense",
+  editFixed: "apiEditFixed",
+  deleteFixed: "apiDeleteFixed"
+};
+
+async function sendAction(action, payload){
+  const body = Object.assign({ action, k: storedKey() }, payload);
+  if (window.google && google.script && google.script.run) {
+    const fn = ACTION_FN[action];
+    return await new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](body);
+    });
+  }
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body)
+    });
+    const txt = await res.text();
+    let json = null;
+    try { json = JSON.parse(txt); } catch(e){}
+    if (json && typeof json.ok === "boolean") return json;
+    return { ok: false, error: "unknown", uncertain: true };
+  } catch (e) {
+    /* GET 보조 경로: expect 는 expectDate/expectAmount/expectName 으로 펼쳐 보낸다 */
+    const q = [];
+    q.push("action=" + encodeURIComponent(action));
+    q.push("key=" + encodeURIComponent(storedKey()));
+    Object.keys(payload).forEach(k => {
+      if (k === "expect") {
+        const ex = payload.expect || {};
+        if (ex.date != null) q.push("expectDate=" + encodeURIComponent(ex.date));
+        if (ex.amount != null) q.push("expectAmount=" + encodeURIComponent(ex.amount));
+        if (ex.name != null) q.push("expectName=" + encodeURIComponent(ex.name));
+      } else if (payload[k] != null) {
+        q.push(k + "=" + encodeURIComponent(payload[k]));
+      }
+    });
+    try {
+      const r2 = await fetch(API_URL + "?" + q.join("&") + "&t=" + Date.now(), { cache: "no-store" });
       const j2 = await r2.json();
       if (j2 && typeof j2.ok === "boolean") return j2;
     } catch (e2){}
@@ -743,8 +824,9 @@ function renderFixed(){
       const parts = isDebt ? [it.method, it.due, it.kind] : [it.method, it.due, it.note];
       const sub = parts.filter(x => x && x !== "미확인").join(" · ");
       const right = it.amount == null || isNaN(it.amount) ? (it.kind || "") : nf(it.amount);
-      return '<div class="frow"><span class="fn">' + esc(it.name) + (sub ? '<b>' + esc(sub) + '</b>' : '') + '</span>' +
-        '<span class="fa num">' + right + '</span></div>';
+      return '<button class="frow asbtn" data-fixrow="' + it.row + '" data-fixname="' + esc(it.name) + '" type="button">' +
+        '<span class="fn">' + esc(it.name) + (sub ? '<b>' + esc(sub) + '</b>' : '') + '</span>' +
+        '<span class="fa num">' + right + '</span></button>';
     }).join("");
     if (g.subtotal != null) {
       body += '<div class="frow ftot"><span class="fn">소계</span><span class="fa num">' + nf(g.subtotal) + '</span></div>';
@@ -753,7 +835,8 @@ function renderFixed(){
       body += '<div class="frow"><span class="fn">A+B+C 합계<b>매월 고정 지출</b></span><span class="fa num">' + nf(g.grandTotal) + '</span></div>';
     }
     html += '<section class="card"><div class="card-h"><h2>' + esc(title) + '</h2>' +
-      '<span class="sub">' + g.items.length + '개' + (isDebt ? " · 잔액/한도" : "") + '</span></div>' + body + '</section>';
+      '<span class="sub">' + g.items.length + '개' + (isDebt ? " · 잔액/한도" : "") + '</span></div>' +
+      '<div class="tapnote">항목을 누르면 수정·삭제</div>' + body + '</section>';
   });
 
   host.innerHTML = '<div class="grid"><div class="col">' + html + '</div></div>';
@@ -861,21 +944,235 @@ function openInterest(){
   openSheet(html);
 }
 
-function openTx(row){
+/* ================= 지출 수정·삭제 ================= */
+
+/* 삭제 확인: 버튼 자리에 경고문과 삭제·취소를 띄운다 */
+function askDelete(actsId, confirmId, line, strong, onYes){
+  const acts = el(actsId), box = el(confirmId);
+  if (!acts || !box) return;
+  acts.hidden = true;
+  box.innerHTML = '<div class="warnbox">' + esc(line) + '<b>' + esc(strong) + '</b></div>' +
+    '<div class="acts"><button class="delbtn solid" id="' + confirmId + 'Yes" type="button">삭제</button>' +
+    '<button class="quiet" id="' + confirmId + 'No" type="button">취소</button></div>';
+  el(confirmId + "No").addEventListener("click", () => { box.innerHTML = ""; acts.hidden = false; });
+  el(confirmId + "Yes").addEventListener("click", ev => {
+    ev.currentTarget.disabled = true;
+    ev.currentTarget.textContent = "삭제 중…";
+    onYes();
+  });
+}
+
+function methodOptions(list, cur){
+  const opts = list.slice();
+  if (cur && opts.indexOf(cur) < 0) opts.unshift(cur);
+  return opts.map(m => '<option value="' + esc(m) + '"' + (m === cur ? " selected" : "") + '>' + esc(m) + '</option>').join("") +
+    '<option value="__etc">직접 입력</option>';
+}
+
+function openExpense(row){
   const t = (DATA.tx || []).find(x => x.row === +row);
   if (!t) return;
-  const html = sheetHead(t.name, monthLabel(t.month)) +
-    '<div class="bigamt num">' + nf(t.amt) + '<span style="font-size:14px;font-weight:600"> 원</span></div>' +
-    '<dl class="kv">' +
-      '<dt>날짜</dt><dd>' + t.date + " (" + dowOf(t.date) + ")</dd>" +
-      '<dt>카테고리</dt><dd>' + esc(t.cat) + '</dd>' +
-      '<dt>결제수단</dt><dd>' + esc(t.method) + '</dd>' +
-      '<dt>구분</dt><dd>' + esc(t.kind || "—") + '</dd>' +
-      '<dt>출처</dt><dd>' + (t.note ? esc(t.note) : "—") + '</dd>' +
-      '<dt>시트 행</dt><dd>' + t.row + '</dd>' +
-    '</dl>' +
-    '<button class="chipb" data-act="close" type="button" style="width:100%;margin-top:6px">닫기</button>';
+  const cats = (DATA.budget.cats || []).map(c => c.name).concat(["이자·수수료"]);
+  if (cats.indexOf(t.cat) < 0) cats.unshift(t.cat);
+  const kinds = (DATA.kinds || ["일시불","현금","계좌출금","이체","수수료","기타"]).slice();
+  if (t.kind && kinds.indexOf(t.kind) < 0) kinds.unshift(t.kind);
+
+  const html = sheetHead("지출 수정", monthLabel(t.month) + " · 시트 " + t.row + "행 · 고친 뒤 저장하세요") +
+    '<form class="form" id="editf" novalidate>' +
+      '<div class="fld"><label for="eDate">날짜</label><div class="duo">' +
+        '<input id="eDate" type="date" value="' + t.date + '" required>' +
+        '<input id="eTime" class="tm" type="time" value="' + esc(t.time || "") + '" aria-label="시간">' +
+      '</div></div>' +
+      '<div class="fld"><label for="eAmt">금액</label><input id="eAmt" class="amt num" type="text" inputmode="numeric" value="' + nf(t.amt) + '" autocomplete="off" required></div>' +
+      '<div class="fld"><label for="eName">내용</label><input id="eName" type="text" value="' + esc(t.name) + '" autocomplete="off" required></div>' +
+      '<div class="fld"><label for="eCat">카테고리</label><select id="eCat">' +
+        cats.map(c => '<option value="' + esc(c) + '"' + (c === t.cat ? " selected" : "") + '>' + esc(c) + '</option>').join("") + '</select></div>' +
+      '<div class="fld"><label for="eMethod">결제수단</label><select id="eMethod">' + methodOptions(DATA.methods || [], t.method) + '</select></div>' +
+      '<div class="fld" id="eMethodWrap" hidden><label for="eMethodText">직접 입력</label><input id="eMethodText" type="text" placeholder="예: 토스페이" autocomplete="off"></div>' +
+      '<div class="fld"><label for="eKind">구분</label><select id="eKind">' +
+        kinds.map(c => '<option value="' + esc(c) + '"' + (c === t.kind ? " selected" : "") + '>' + esc(c) + '</option>').join("") + '</select></div>' +
+      '<div class="fld"><label for="eNote">비고</label><input id="eNote" type="text" value="' + esc(t.note) + '" placeholder="선택" autocomplete="off"></div>' +
+      '<div class="ferr" id="eErr"></div>' +
+      '<div id="eConfirm"></div>' +
+      '<div class="acts" id="eActs">' +
+        '<button class="submit" id="eSave" type="submit">저장</button>' +
+        '<button class="delbtn" id="eDel" type="button">삭제</button>' +
+      '</div>' +
+    '</form>';
   openSheet(html);
+
+  const amt = el("eAmt");
+  amt.addEventListener("input", () => {
+    const digits = amt.value.replace(/[^0-9]/g, "").slice(0, 9);
+    amt.value = digits ? Number(digits).toLocaleString("ko-KR") : "";
+  });
+  el("eMethod").addEventListener("change", () => {
+    const wrap = el("eMethodWrap");
+    wrap.hidden = el("eMethod").value !== "__etc";
+    if (!wrap.hidden) el("eMethodText").focus();
+  });
+  el("editf").addEventListener("submit", ev => submitExpenseEdit(ev, t));
+  el("eDel").addEventListener("click", () => {
+    askDelete("eActs", "eConfirm", "정말 삭제할까요? 시트 ‘지출 내역’에서 이 줄이 빠집니다.",
+      t.name + " · " + nf(t.amt) + "원 · " + t.date, () => deleteExpenseNow(t));
+  });
+}
+
+async function submitExpenseEdit(ev, t){
+  ev.preventDefault();
+  const err = el("eErr"), btn = el("eSave");
+  const date = el("eDate").value;
+  const time = el("eTime").value || "";
+  const amount = Number((el("eAmt").value || "").replace(/[^0-9]/g, ""));
+  const name = el("eName").value.trim();
+  const cat = el("eCat").value;
+  const methodSel = el("eMethod").value;
+  const method = methodSel === "__etc" ? (el("eMethodText") ? el("eMethodText").value.trim() : "") : methodSel;
+  const kind = el("eKind").value;
+  const note = el("eNote").value.trim();
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return (err.textContent = "날짜를 골라 주세요.");
+  if (!amount) return (err.textContent = "금액을 입력해 주세요.");
+  if (!name) return (err.textContent = "내용을 입력해 주세요.");
+  if (!method) return (err.textContent = "결제수단을 골라 주세요.");
+
+  err.textContent = "";
+  btn.disabled = true;
+  btn.textContent = "저장 중…";
+  const res = await sendAction("editExpense", {
+    row: t.row,
+    expect: { date: t.date, amount: t.amt, name: t.name },
+    date, time, amount, name, cat, method, kind, note
+  });
+
+  if (res && res.ok) {
+    closeSheet();
+    S.month = res.month || S.month;
+    await load(true);
+    toast(nf(res.amount) + "원으로 수정했습니다 · " + monthLabel(res.month || t.month));
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = "저장";
+  err.textContent = (res && res.error ? res.error : "수정하지 못했습니다.");
+  if (res && res.uncertain) await load(true);
+}
+
+async function deleteExpenseNow(t){
+  const err = el("eErr");
+  const res = await sendAction("deleteExpense", {
+    row: t.row,
+    expect: { date: t.date, amount: t.amt, name: t.name }
+  });
+  if (res && res.ok) {
+    closeSheet();
+    await load(true);
+    toast("삭제했습니다 · " + t.name + " " + nf(t.amt) + "원");
+    return;
+  }
+  if (err) err.textContent = (res && res.error ? res.error : "삭제하지 못했습니다.");
+  const acts = el("eActs"), box = el("eConfirm");
+  if (box) box.innerHTML = "";
+  if (acts) acts.hidden = false;
+  if (res && res.uncertain) await load(true);
+}
+
+/* ================= 고정비 수정·삭제 ================= */
+function fixLabels(group){
+  return group === "F"
+    ? { method: "종류", amount: "금액", due: "기준일", kind: "상태", name: "항목" }
+    : { method: "결제수단", amount: "금액", due: "결제일", kind: "구분", name: "항목" };
+}
+
+function openFixedItem(row){
+  let it = null, g = null;
+  ((DATA.fixed && DATA.fixed.groups) || []).forEach(x => (x.items || []).forEach(i => {
+    if (i.row === +row) { it = i; g = x; }
+  }));
+  if (!it) return;
+  const L = fixLabels(it.group);
+  const gname = (g.letter ? g.letter + ". " : "") + (g.title || "");
+
+  const html = sheetHead("고정비 수정", esc(gname) + " · 시트 ‘고정비 목록’ " + it.row + "행") +
+    '<form class="form" id="fixf" novalidate>' +
+      '<div class="fld"><label for="xName">' + L.name + '</label><input id="xName" type="text" value="' + esc(it.name) + '" autocomplete="off" required></div>' +
+      '<div class="fld"><label for="xAmt">' + L.amount + '</label><input id="xAmt" class="amt num" type="text" inputmode="numeric" value="' + (it.amount == null ? "" : nf(it.amount)) + '" autocomplete="off"></div>' +
+      '<div class="fld"><label for="xMethod">' + L.method + '</label><input id="xMethod" type="text" value="' + esc(it.method) + '" autocomplete="off"></div>' +
+      '<div class="fld"><label for="xCycle">결제주기</label><input id="xCycle" type="text" value="' + esc(it.cycle) + '" placeholder="예: 월" autocomplete="off"></div>' +
+      '<div class="fld"><label for="xDue">' + L.due + '</label><input id="xDue" type="text" value="' + esc(it.due) + '" placeholder="예: 19일" autocomplete="off"></div>' +
+      '<div class="fld"><label for="xKind">' + L.kind + '</label><input id="xKind" type="text" value="' + esc(it.kind) + '" autocomplete="off"></div>' +
+      '<div class="fld"><label for="xNote">비고</label><input id="xNote" type="text" value="' + esc(it.note) + '" placeholder="선택" autocomplete="off"></div>' +
+      '<div class="ferr" id="xErr"></div>' +
+      '<div id="xConfirm"></div>' +
+      '<div class="acts" id="xActs">' +
+        '<button class="submit" id="xSave" type="submit">저장</button>' +
+        '<button class="delbtn" id="xDel" type="button">삭제</button>' +
+      '</div>' +
+    '</form>';
+  openSheet(html);
+
+  const amt = el("xAmt");
+  amt.addEventListener("input", () => {
+    const digits = amt.value.replace(/[^0-9]/g, "").slice(0, 12);
+    amt.value = digits ? Number(digits).toLocaleString("ko-KR") : "";
+  });
+  el("fixf").addEventListener("submit", ev => submitFixedEdit(ev, it));
+  el("xDel").addEventListener("click", () => {
+    askDelete("xActs", "xConfirm", "정말 삭제할까요? 시트 ‘고정비 목록’에서 이 항목 줄이 빠집니다.",
+      it.name + (it.amount == null ? "" : " · " + nf(it.amount) + "원"), () => deleteFixedNow(it));
+  });
+}
+
+async function submitFixedEdit(ev, it){
+  ev.preventDefault();
+  const err = el("xErr"), btn = el("xSave");
+  const name = el("xName").value.trim();
+  const amount = el("xAmt").value.replace(/[^0-9]/g, "");
+  const method = el("xMethod").value.trim();
+  const cycle = el("xCycle").value.trim();
+  const due = el("xDue").value.trim();
+  const kind = el("xKind").value.trim();
+  const note = el("xNote").value.trim();
+  if (!name) return (err.textContent = "항목 이름을 입력해 주세요.");
+
+  err.textContent = "";
+  btn.disabled = true;
+  btn.textContent = "저장 중…";
+  const res = await sendAction("editFixed", {
+    row: it.row,
+    expect: { name: it.name, amount: it.amount },
+    name, amount, method, cycle, due, kind, note
+  });
+
+  if (res && res.ok) {
+    closeSheet();
+    await load(true);
+    toast("고정비 항목을 수정했습니다 · " + (res.item || name));
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = "저장";
+  err.textContent = (res && res.error ? res.error : "수정하지 못했습니다.");
+  if (res && res.uncertain) await load(true);
+}
+
+async function deleteFixedNow(it){
+  const err = el("xErr");
+  const res = await sendAction("deleteFixed", {
+    row: it.row,
+    expect: { name: it.name, amount: it.amount }
+  });
+  if (res && res.ok) {
+    closeSheet();
+    await load(true);
+    toast("고정비 항목을 삭제했습니다 · " + it.name);
+    return;
+  }
+  if (err) err.textContent = (res && res.error ? res.error : "삭제하지 못했습니다.");
+  const acts = el("xActs"), box = el("xConfirm");
+  if (box) box.innerHTML = "";
+  if (acts) acts.hidden = false;
+  if (res && res.uncertain) await load(true);
 }
 
 function openDays(){
@@ -1015,9 +1312,27 @@ function toast(msg){
   toastTimer = setTimeout(() => { t.hidden = true; }, 2400);
 }
 
+/* 새로고침: 누른 즉시 ‘불러오는 중…’, 끝나면 완료 토스트 */
+async function refreshNow(){
+  const b = el("refresh");
+  if (b.disabled) return;
+  const label = b.textContent;
+  b.disabled = true;
+  b.textContent = "불러오는 중…";
+  el("upd").textContent = "불러오는 중…";
+  const ok = await load(true);
+  b.disabled = false;
+  b.textContent = label;
+  if (ok) toast("최신으로 불러왔습니다");
+  else {
+    el("upd").textContent = "불러오기 실패";
+    toast("불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+  }
+}
+
 /* ================= 로드 ================= */
 async function load(silent){
-  if (S.loading) return;
+  if (S.loading) return false;
   S.loading = true;
   try {
     const d = await fetchData();
@@ -1029,8 +1344,10 @@ async function load(silent){
     S.listBuilt = false;
     document.querySelectorAll(".err").forEach(n => n.remove());
     render();
+    return true;
   } catch (e) {
     if (!silent) showError(e);
+    return false;
   } finally {
     S.loading = false;
   }
@@ -1055,14 +1372,15 @@ function showError(e){
 
 /* ================= 이벤트 ================= */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-cat],[data-method],[data-interest],[data-daylist],[data-day],[data-tx],[data-month],[data-view],[data-act],[data-goto]");
+  const t = ev.target.closest("[data-cat],[data-method],[data-interest],[data-daylist],[data-day],[data-tx],[data-fixrow],[data-month],[data-view],[data-act],[data-goto]");
   if (!t) return;
   if (t.dataset.cat != null && t.dataset.cat !== "") return openCat(t.dataset.cat);
   if (t.dataset.method != null && t.dataset.method !== "") return openMethod(t.dataset.method);
   if (t.dataset.interest) return openInterest();
   if (t.dataset.daylist) return openDays();
   if (t.dataset.day) return openDay(+t.dataset.day);
-  if (t.dataset.tx) return openTx(t.dataset.tx);
+  if (t.dataset.tx) return openExpense(t.dataset.tx);
+  if (t.dataset.fixrow) return openFixedItem(t.dataset.fixrow);
   if (t.dataset.month) { closeSheet(); return setMonth(t.dataset.month); }
   if (t.dataset.view) return switchView(t.dataset.view);
   if (t.dataset.goto === "fixed") return switchView("fixed");
@@ -1082,7 +1400,7 @@ el("mNext").addEventListener("click", () => {
   if (i >= 0 && i < keys.length - 1) setMonth(keys[i+1]);
 });
 el("mLabel").addEventListener("click", openMonths);
-el("refresh").addEventListener("click", () => load());
+el("refresh").addEventListener("click", refreshNow);
 el("fab").addEventListener("click", openAdd);
 el("scrim").addEventListener("click", closeSheet);
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeSheet(); });
