@@ -979,10 +979,8 @@ function openExpense(row){
 
   const html = sheetHead("지출 수정", monthLabel(t.month) + " · 시트 " + t.row + "행 · 고친 뒤 저장하세요") +
     '<form class="form" id="editf" novalidate>' +
-      '<div class="fld"><label for="eDate">날짜</label><div class="duo">' +
-        '<input id="eDate" type="date" value="' + t.date + '" required>' +
-        '<input id="eTime" class="tm" type="time" value="' + esc(t.time || "") + '" aria-label="시간">' +
-      '</div></div>' +
+      '<div class="fld"><label for="eDate">날짜</label><input id="eDate" type="date" value="' + t.date + '" required></div>' +
+      '<div class="fld"><label for="eTime">시간</label><input id="eTime" type="time" value="' + esc(t.time || "") + '"></div>' +
       '<div class="fld"><label for="eAmt">금액</label><input id="eAmt" class="amt num" type="text" inputmode="numeric" value="' + nf(t.amt) + '" autocomplete="off" required></div>' +
       '<div class="fld"><label for="eName">내용</label><input id="eName" type="text" value="' + esc(t.name) + '" autocomplete="off" required></div>' +
       '<div class="fld"><label for="eCat">카테고리</label><select id="eCat">' +
