@@ -406,6 +406,9 @@ function navBack(){
   setTimeout(() => {
     if (NAV.guard !== token) return;   /* popstate가 이미 처리함 */
     NAV.guard = null;
+    /* 히스토리가 이미 움직였으면(상태 깊이가 줄었으면) popstate가 곧 처리한다 */
+    const st = history.state && history.state.bnav;
+    if (typeof st === "number" && st < NAV.stack.length) return;
     NAV.stack.pop();
     afterPop(top);
   }, 700);
