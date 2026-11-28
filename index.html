@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="가계부">
 <title>가계부</title>
+<link rel="icon" href="favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/icon-192.png" id="touchIcon">
 <style>
   :root{
@@ -33,38 +34,42 @@
   .top{
     position:sticky; top:0; z-index:20; background:rgba(238,241,245,.94);
     backdrop-filter:saturate(180%) blur(12px); -webkit-backdrop-filter:saturate(180%) blur(12px);
-    display:flex; align-items:center; justify-content:space-between; gap:8px;
-    padding:calc(8px + env(safe-area-inset-top)) 12px 8px; border-bottom:1px solid rgba(0,0,0,.04);
+    display:flex; align-items:center; justify-content:space-between; gap:6px;
+    padding:calc(8px + env(safe-area-inset-top)) 10px 8px; border-bottom:1px solid rgba(0,0,0,.04);
   }
-  .mnav{display:flex; align-items:center; gap:2px; min-width:0}
+  .mnav{display:flex; align-items:center; gap:0; min-width:0; flex:0 1 auto}
   .mb{
-    width:34px; height:34px; border:0; background:transparent; border-radius:10px;
-    font-size:22px; line-height:1; color:var(--ink2); cursor:pointer; padding:0 0 2px;
+    width:32px; height:36px; border:0; background:transparent; border-radius:10px;
+    font-size:22px; line-height:1; color:var(--ink2); cursor:pointer; padding:0 0 2px; flex:0 0 auto;
   }
   .mb:active{background:#e2e7ee}
   .mb[disabled]{opacity:.25}
   .ml{
-    border:0; background:transparent; font-size:17px; font-weight:800; letter-spacing:-.01em;
-    padding:4px 4px; cursor:pointer; white-space:nowrap;
+    border:0; background:transparent; font-size:16.5px; font-weight:800; letter-spacing:-.02em;
+    padding:4px 2px; cursor:pointer; white-space:nowrap; min-width:0;
+    overflow:hidden; text-overflow:ellipsis;
   }
-  .topr{display:flex; align-items:center; gap:8px; min-width:0}
-  .upd{font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:120px}
+  .topr{display:flex; align-items:center; gap:6px; min-width:0; flex:0 0 auto}
+  .upd{font-size:10.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:96px}
   .ic{
     height:30px; border:1px solid var(--line); background:#fff; color:var(--ink2);
-    border-radius:999px; padding:0 11px; font-size:12px; cursor:pointer; white-space:nowrap;
+    border-radius:999px; padding:0 9px; font-size:11.5px; cursor:pointer; white-space:nowrap; flex:0 0 auto;
   }
   .ic:active{transform:scale(.97)}
+  @media (min-width:430px){ .upd{max-width:150px; font-size:11px} .ic{padding:0 11px; font-size:12px} .ml{font-size:17px} }
 
   /* ---------- layout ---------- */
-  .view{padding:12px 12px calc(var(--tabh) + 30px + env(safe-area-inset-bottom))}
+  /* 아래 여백: 하단 탭 바(56) + 플로팅 + 버튼(52)이 마지막 항목을 가리지 않게 */
+  .view{padding:12px 12px calc(var(--tabh) + 88px + env(safe-area-inset-bottom))}
   .wrap{max-width:920px; margin:0 auto}
   .grid{display:grid; grid-template-columns:1fr; gap:12px}
   .col{display:flex; flex-direction:column; gap:12px; min-width:0}
   @media (min-width:640px){
-    .view{padding:16px 18px calc(var(--tabh) + 34px + env(safe-area-inset-bottom))}
+    .view{padding:16px 18px calc(var(--tabh) + 88px + env(safe-area-inset-bottom))}
     .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px}
     .col{gap:14px}
   }
+  .grid.one{grid-template-columns:minmax(0,1fr)}
 
   .card{background:var(--card); border-radius:var(--r); box-shadow:var(--sh); padding:15px 14px 13px}
   .card-h{display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:0 0 10px}
@@ -226,18 +231,19 @@
   /* ---------- sheet ---------- */
   .scrim{position:fixed; inset:0; z-index:40; background:rgba(18,36,58,.38)}
   .sheet{
-    position:fixed; z-index:41; left:0; right:0; bottom:0; max-height:82vh; overflow:auto;
-    background:#fff; border-radius:18px 18px 0 0; padding:14px 16px calc(18px + env(safe-area-inset-bottom));
+    position:fixed; z-index:41; left:0; right:0; bottom:0; max-height:82vh; max-height:82dvh;
+    overflow:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+    background:#fff; border-radius:18px 18px 0 0; padding:14px 16px calc(22px + env(safe-area-inset-bottom));
     transform:translateY(102%); transition:transform .24s cubic-bezier(.2,.8,.2,1);
     box-shadow:0 -10px 30px rgba(18,36,58,.18);
   }
   .sheet.on{transform:translateY(0)}
   @media (min-width:640px){
-    .sheet{left:50%; right:auto; width:520px; margin-left:-260px; border-radius:18px; bottom:24px; max-height:76vh}
+    .sheet{left:50%; right:auto; width:520px; margin-left:-260px; border-radius:18px; bottom:24px; max-height:76vh; max-height:76dvh}
   }
   .sh-h{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:2px}
-  .sh-h b{font-size:15px; font-weight:800}
-  .sh-h button{border:0; background:#f1f4f8; border-radius:999px; width:28px; height:28px; font-size:15px; color:var(--ink2); cursor:pointer; line-height:1; flex:0 0 auto}
+  .sh-h b{font-size:15px; font-weight:800; padding-top:6px}
+  .sh-h button{border:0; background:#f1f4f8; border-radius:999px; width:34px; height:34px; font-size:15px; color:var(--ink2); cursor:pointer; line-height:1; flex:0 0 auto; margin:-3px -4px 0 0}
   .sh-sub{font-size:11.5px; color:var(--muted); margin-bottom:8px}
   .sh-tot{display:flex; justify-content:space-between; align-items:baseline; padding:10px 0 2px; border-top:1.5px solid #cdd6e0; margin-top:4px; font-size:12.5px; color:var(--ink2); font-weight:700}
   .sh-tot b{font-size:15px; color:var(--ink)}
@@ -251,13 +257,13 @@
   .fld{display:grid; grid-template-columns:74px minmax(0,1fr); align-items:center; gap:10px}
   .fld label{font-size:12.5px; color:var(--ink2)}
   .fld input,.fld select{
-    width:100%; height:40px; border:1px solid var(--line); border-radius:10px; background:#f7f9fb;
+    width:100%; min-width:0; height:44px; border:1px solid var(--line); border-radius:10px; background:#f7f9fb;
     padding:0 11px; font-size:15px; font-family:inherit; color:var(--ink);
   }
   .fld input:focus,.fld select:focus{outline:none; border-color:#b9cde0; background:#fff}
   .datewrap{display:flex; gap:6px; align-items:center; min-width:0}
   .datewrap input{flex:1 1 auto; min-width:0}
-  .datewrap .chipb{flex:0 0 auto; height:40px; padding:0 12px}
+  .datewrap .chipb{flex:0 0 auto; height:44px; padding:0 12px}
   .fld .amt{font-size:19px; font-weight:700; text-align:right; letter-spacing:-.01em}
   .submit{
     margin-top:6px; height:48px; border:0; border-radius:12px; background:var(--navy); color:#fff;
@@ -373,6 +379,70 @@ const S = {
   showZeroCats: false, listBuilt: false, limit: 80,
   loading: false
 };
+
+/* ================= 뒤로가기(히스토리) =================
+   층(layer) 하나 = 히스토리 한 칸.
+   - 모달·상세(카테고리/결제수단/일자/월 선택/지출 수정/고정비 수정/추가)를 열면 한 칸 쌓는다.
+   - 뒤로가기(popstate)가 오면 맨 위 층 하나만 닫힌다. 상세 안에서 상세를 열었으면 바로 앞 화면으로 돌아온다.
+   - 내역·고정비 탭도 한 칸 쌓는다. 뒤로가기면 요약 탭으로 돌아온다.
+   - 요약 탭 + 모달 없음 = 최상위 → 뒤로가기면 앱이 닫힌다(브라우저 기본 동작).
+*/
+const NAV = { stack: [], reopening: false, force: false, guard: null };
+
+function topLayer(){ return NAV.stack.length ? NAV.stack[NAV.stack.length - 1] : null; }
+
+function navPush(kind, close){
+  NAV.stack.push({ kind: kind, close: close || null, reopen: null });
+  try { history.pushState({ bnav: NAV.stack.length }, ""); } catch(e){}
+}
+
+/* 코드에서 뒤로가기를 누른 것과 같은 효과를 낸다. 히스토리가 안 움직이면 화면만 정리한다. */
+function navBack(){
+  const top = topLayer();
+  if (!top) return false;
+  const token = {};
+  NAV.guard = token;
+  try { history.back(); } catch(e){ NAV.guard = null; return false; }
+  setTimeout(() => {
+    if (NAV.guard !== token) return;   /* popstate가 이미 처리함 */
+    NAV.guard = null;
+    NAV.stack.pop();
+    afterPop(top);
+  }, 700);
+  return true;
+}
+
+function runReopen(fn){
+  NAV.reopening = true;
+  try { fn(); } finally { NAV.reopening = false; }
+}
+
+/* 맨 위 층이 닫힌 뒤 화면 맞추기 */
+function afterPop(layer){
+  if (!layer) return;
+  if (layer.kind === "sheet"){
+    const t = topLayer();
+    if (t && t.kind === "sheet" && typeof t.reopen === "function") runReopen(t.reopen);
+    else hideSheet();
+    return;
+  }
+  if (typeof layer.close === "function") layer.close();
+}
+
+function topSheetCount(){
+  let n = 0;
+  for (let i = NAV.stack.length - 1; i >= 0 && NAV.stack[i].kind === "sheet"; i--) n++;
+  return n;
+}
+
+/* 저장·삭제 뒤처럼 모달을 한꺼번에 닫아야 할 때(히스토리도 같이 정리) */
+function closeSheetsAll(){
+  const n = topSheetCount();
+  hideSheet();
+  if (!n) return;
+  NAV.stack.length -= n;
+  if (history.state && history.state.bnav){ NAV.force = true; try { history.go(-n); } catch(e){ NAV.force = false; } }
+}
 
 /* ================= 데이터 ================= */
 async function fetchData(){
@@ -815,6 +885,7 @@ function renderFixed(){
   '</section>';
 
   const groups = (DATA.fixed && DATA.fixed.groups) || [];
+  const groupParts = [];
   const letterName = { A: "매월 고정비", B: "매월 나가지만 금액이 변하는 항목", C: "부채 이자", E: "저축·적립", F: "대출·부채 현황" };
   groups.forEach(g => {
     if (!g.items || !g.items.length) return;
@@ -834,22 +905,37 @@ function renderFixed(){
     if (g.grandTotal != null) {
       body += '<div class="frow"><span class="fn">A+B+C 합계<b>매월 고정 지출</b></span><span class="fa num">' + nf(g.grandTotal) + '</span></div>';
     }
-    html += '<section class="card"><div class="card-h"><h2>' + esc(title) + '</h2>' +
+    groupParts.push('<section class="card"><div class="card-h"><h2>' + esc(title) + '</h2>' +
       '<span class="sub">' + g.items.length + '개' + (isDebt ? " · 잔액/한도" : "") + '</span></div>' +
-      '<div class="tapnote">항목을 누르면 수정·삭제</div>' + body + '</section>';
+      '<div class="tapnote">항목을 누르면 수정·삭제</div>' + body + '</section>');
   });
 
-  host.innerHTML = '<div class="grid"><div class="col">' + html + '</div></div>';
+  /* 720px 이상에서는 카드를 두 단으로 나눠 오른쪽 절반이 비지 않게 */
+  const all = [html].concat(groupParts);
+  if (all.length > 1) {
+    const half = Math.ceil(all.length / 2);
+    host.innerHTML = '<div class="grid"><div class="col">' + all.slice(0, half).join("") +
+      '</div><div class="col">' + all.slice(half).join("") + '</div></div>';
+  } else {
+    host.innerHTML = '<div class="grid one"><div class="col">' + all[0] + '</div></div>';
+  }
 }
 
 /* ================= 헤더 / 화면 전환 ================= */
+/* 상단 시각 표시: 390px에서도 잘리지 않게 짧게(11/28 23:56) */
+function updShort(s){
+  const m = String(s || "").match(/(\d{1,2})월\s*(\d{1,2})일\s*(\d{1,2}:\d{2})/);
+  return m ? (+m[1]) + "/" + (+m[2]) + " " + m[3] : String(s || "");
+}
+
 function renderHeader(){
   const keys = monthKeys();
   const i = keys.indexOf(S.month);
   el("mLabel").textContent = monthLabel(S.month);
   el("mPrev").disabled = i <= 0;
   el("mNext").disabled = i < 0 || i >= keys.length - 1;
-  el("upd").textContent = DATA.updatedLabel ? DATA.updatedLabel + " 기준" : "";
+  el("upd").textContent = DATA.updatedLabel ? updShort(DATA.updatedLabel) + " 기준" : "";
+  el("upd").title = DATA.updatedLabel ? DATA.updatedLabel + " 기준" : "";
 }
 
 function render(){
@@ -864,9 +950,22 @@ function render(){
   el("fab").hidden = false;
 }
 
-function switchView(v){
+function setView(v){
   if (S.view !== v) { S.view = v; window.scrollTo({ top: 0 }); }
   render();
+}
+
+/* 탭 이동: 요약이 아닌 탭으로 갈 때 히스토리 한 칸, 뒤로가기면 요약으로 */
+function switchView(v){
+  if (S.view === v) return;
+  if (v === "summary"){
+    const t = topLayer();
+    if (t && t.kind === "view") { setView("summary"); navBack(); return; }
+    setView("summary");
+    return;
+  }
+  if (S.view === "summary" && !NAV.stack.some(l => l.kind === "view")) navPush("view", () => setView("summary"));
+  setView(v);
 }
 
 function setMonth(k){
@@ -876,20 +975,44 @@ function setMonth(k){
 }
 
 /* ================= 시트 ================= */
-function openSheet(html){
+let sheetHideTimer = null;
+function paintSheet(html){
   const s = el("sheet");
+  clearTimeout(sheetHideTimer);
   s.innerHTML = html;
   s.hidden = false;
   el("scrim").hidden = false;
+  void s.offsetHeight;   /* 닫힘 애니메이션 뒤 다시 열 때도 올라오게 */
   requestAnimationFrame(() => s.classList.add("on"));
   document.body.classList.add("lock");
+  s.scrollTop = 0;
 }
-function closeSheet(){
+function hideSheet(){
   const s = el("sheet");
   s.classList.remove("on");
   el("scrim").hidden = true;
   document.body.classList.remove("lock");
-  setTimeout(() => { if (!s.classList.contains("on")) { s.hidden = true; s.innerHTML = ""; } }, 240);
+  clearTimeout(sheetHideTimer);
+  sheetHideTimer = setTimeout(() => { if (!s.classList.contains("on")) { s.hidden = true; s.innerHTML = ""; } }, 240);
+}
+
+/* html을 열고 히스토리 한 칸을 쌓는다. reopen = 이 시트를 다시 그리는 함수(상세에서 뒤로 왔을 때 복원용) */
+function openSheet(html, reopen){
+  if (NAV.reopening){
+    const t = topLayer();
+    if (t) t.reopen = reopen || null;
+    paintSheet(html);
+    return;
+  }
+  navPush("sheet");
+  topLayer().reopen = reopen || null;
+  paintSheet(html);
+}
+
+/* ×, 바깥 누름, Esc → 맨 위 모달 하나만 닫는다 */
+function closeSheet(){
+  if (navBack()) return;
+  hideSheet();
 }
 
 function sheetHead(title, sub){
@@ -910,7 +1033,7 @@ function openCat(cat){
       '<span class="la num">' + nf(t.amt) + '</span>' +
     '</button>').join("") : '<div class="empty">내역 없음</div>') + '</div>' +
     '<div class="sh-tot"><span>합계</span><b class="num">' + nf(tot) + '원</b></div>';
-  openSheet(html);
+  openSheet(html, () => openCat(cat));
 }
 
 function openMethod(method){
@@ -926,7 +1049,7 @@ function openMethod(method){
       '<span class="la num">' + nf(t.amt) + '</span>' +
     '</button>').join("") : '<div class="empty">내역 없음</div>') + '</div>' +
     '<div class="sh-tot"><span>합계</span><b class="num">' + nf(tot) + '원</b></div>';
-  openSheet(html);
+  openSheet(html, () => openMethod(method));
 }
 
 function openInterest(){
@@ -941,7 +1064,7 @@ function openInterest(){
       '<span class="la num">' + nf(t.amt) + '</span>' +
     '</button>').join("") : '<div class="empty">내역 없음</div>') + '</div>' +
     '<div class="sh-tot"><span>합계</span><b class="num">' + nf(tot) + '원</b></div>';
-  openSheet(html);
+  openSheet(html, () => openInterest());
 }
 
 /* ================= 지출 수정·삭제 ================= */
@@ -997,7 +1120,7 @@ function openExpense(row){
         '<button class="delbtn" id="eDel" type="button">삭제</button>' +
       '</div>' +
     '</form>';
-  openSheet(html);
+  openSheet(html, () => openExpense(t.row));
 
   const amt = el("eAmt");
   amt.addEventListener("input", () => {
@@ -1044,7 +1167,7 @@ async function submitExpenseEdit(ev, t){
   });
 
   if (res && res.ok) {
-    closeSheet();
+    closeSheetsAll();
     S.month = res.month || S.month;
     await load(true);
     toast(nf(res.amount) + "원으로 수정했습니다 · " + monthLabel(res.month || t.month));
@@ -1063,7 +1186,7 @@ async function deleteExpenseNow(t){
     expect: { date: t.date, amount: t.amt, name: t.name }
   });
   if (res && res.ok) {
-    closeSheet();
+    closeSheetsAll();
     await load(true);
     toast("삭제했습니다 · " + t.name + " " + nf(t.amt) + "원");
     return;
@@ -1107,7 +1230,7 @@ function openFixedItem(row){
         '<button class="delbtn" id="xDel" type="button">삭제</button>' +
       '</div>' +
     '</form>';
-  openSheet(html);
+  openSheet(html, () => openFixedItem(it.row));
 
   const amt = el("xAmt");
   amt.addEventListener("input", () => {
@@ -1143,7 +1266,7 @@ async function submitFixedEdit(ev, it){
   });
 
   if (res && res.ok) {
-    closeSheet();
+    closeSheetsAll();
     await load(true);
     toast("고정비 항목을 수정했습니다 · " + (res.item || name));
     return;
@@ -1161,7 +1284,7 @@ async function deleteFixedNow(it){
     expect: { name: it.name, amount: it.amount }
   });
   if (res && res.ok) {
-    closeSheet();
+    closeSheetsAll();
     await load(true);
     toast("고정비 항목을 삭제했습니다 · " + it.name);
     return;
@@ -1187,7 +1310,7 @@ function openDays(){
   }
   openSheet(sheetHead("일별 지출", monthLabel(S.month) + " · 날짜를 누르면 내역") +
     '<div class="rows">' + (rows || '<div class="empty">내역 없음</div>') + '</div>' +
-    '<div class="sh-tot"><span>합계</span><b class="num">' + nf(m.spent) + '원</b></div>');
+    '<div class="sh-tot"><span>합계</span><b class="num">' + nf(m.spent) + '원</b></div>', () => openDays());
 }
 
 function openDay(d){
@@ -1200,7 +1323,7 @@ function openDay(d){
         '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.method) + ' · ' + esc(t.cat) + '</i></span>' +
         '<span class="la num">' + nf(t.amt) + '</span>' +
       '</button>').join("") + '</div>' +
-    '<div class="sh-tot"><span>합계</span><b class="num">' + nf(sum(list)) + '원</b></div>');
+    '<div class="sh-tot"><span>합계</span><b class="num">' + nf(sum(list)) + '원</b></div>', () => openDay(d));
 }
 
 function openMonths(){
@@ -1213,7 +1336,7 @@ function openMonths(){
       '<span class="la num">' + nf(m.spent) + '</span>' +
     '</button>';
   }).join("");
-  openSheet(sheetHead("월 선택", "지출 내역에 있는 달") + '<div class="rows">' + rows + '</div>');
+  openSheet(sheetHead("월 선택", "지출 내역에 있는 달") + '<div class="rows">' + rows + '</div>', () => openMonths());
 }
 
 /* ================= 지출 추가 ================= */
@@ -1238,7 +1361,7 @@ function openAdd(){
       '<div class="ferr" id="fErr"></div>' +
       '<button class="submit" id="fSave" type="submit">저장</button>' +
     '</form>';
-  openSheet(html);
+  openSheet(html, () => openAdd());
 
   const amt = el("fAmt");
   el("fToday").addEventListener("click", () => {
@@ -1281,7 +1404,7 @@ async function submitAdd(ev){
   const res = await sendAdd({ date, amount, name, cat, method, kind, note });
 
   if (res && res.ok) {
-    closeSheet();
+    closeSheetsAll();
     toast(nf(res.amount) + "원 저장 · " + monthLabel(res.month));
     S.month = res.month;
     await load(true);
@@ -1379,7 +1502,7 @@ document.addEventListener("click", ev => {
   if (t.dataset.day) return openDay(+t.dataset.day);
   if (t.dataset.tx) return openExpense(t.dataset.tx);
   if (t.dataset.fixrow) return openFixedItem(t.dataset.fixrow);
-  if (t.dataset.month) { closeSheet(); return setMonth(t.dataset.month); }
+  if (t.dataset.month) { closeSheetsAll(); return setMonth(t.dataset.month); }
   if (t.dataset.view) return switchView(t.dataset.view);
   if (t.dataset.goto === "fixed") return switchView("fixed");
   if (t.dataset.act === "close") return closeSheet();
@@ -1403,6 +1526,22 @@ el("fab").addEventListener("click", openAdd);
 el("scrim").addEventListener("click", closeSheet);
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeSheet(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && DATA) load(true); });
+
+/* 뒤로가기(안드로이드 버튼·제스처, 브라우저 뒤로가기 버튼) */
+window.addEventListener("popstate", () => {
+  NAV.guard = null;
+  if (NAV.force){ NAV.force = false; hideSheet(); return; }
+  const layer = NAV.stack.pop();
+  if (!layer) return;   /* 최상위: 앱 닫기는 브라우저 기본 동작에 맡긴다 */
+  afterPop(layer);
+});
+
+/* 모달에서 입력칸을 누르면 키보드에 가리지 않게 칸을 화면 가운데로 */
+el("sheet").addEventListener("focusin", ev => {
+  const t = ev.target;
+  if (!t || !/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+  setTimeout(() => { try { t.scrollIntoView({ block: "center", behavior: "smooth" }); } catch(e){} }, 350);
+});
 
 /* 처음 한 번 */
 load();
