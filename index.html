@@ -179,6 +179,24 @@
   .ftot .fn{font-size:12.5px; font-weight:800; color:var(--ink2)}
   .ftot .fa{font-weight:800}
 
+  /* 통장(입출금) */
+  .accrow{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; padding:9px 0;
+          border-top:1px solid var(--line); align-items:center}
+  .accrow:first-of-type{border-top:0}
+  .accrow .an{font-size:13.5px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .accrow .an b{display:block; font-size:10.5px; color:var(--muted); font-weight:500; margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .accrow .ab{font-size:15px; font-weight:700; text-align:right; white-space:nowrap}
+  .kpis{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px}
+  .kpi{background:#f6f8fb; border-radius:10px; padding:8px 9px; min-width:0}
+  .kpi span{display:block; font-size:10.5px; color:var(--muted); white-space:nowrap}
+  .kpi b{display:block; font-size:15px; font-weight:800; margin-top:2px; letter-spacing:-.01em;
+         white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .kpi b.in{color:var(--ok)}
+  .kpi b.badn{color:var(--bad)}
+  .la.cin{color:var(--ok)}
+  .bigamt.cin{color:var(--ok)}
+  .cnote{font-size:11px; color:var(--muted); margin:9px 0 0}
+
   /* list header */
   .lbar{background:#fff; border-radius:var(--r); box-shadow:var(--sh); padding:11px 12px; margin-bottom:12px}
   .search{position:relative; display:flex; align-items:center}
@@ -342,11 +360,13 @@
 
 <main id="viewSummary" class="view"><div class="wrap"><div class="sk"></div></div></main>
 <main id="viewList" class="view" hidden><div class="wrap"></div></main>
+<main id="viewCash" class="view" hidden><div class="wrap"></div></main>
 <main id="viewFixed" class="view" hidden><div class="wrap"></div></main>
 
 <nav class="tabs">
   <button class="tab on" data-view="summary" type="button"><span>▦</span>요약</button>
   <button class="tab" data-view="list" type="button"><span>≡</span>내역</button>
+  <button class="tab" data-view="cash" type="button"><span>₩</span>통장</button>
   <button class="tab" data-view="fixed" type="button"><span>◎</span>고정비</button>
 </nav>
 <button id="fab" class="fab" type="button" aria-label="지출 추가">+</button>
@@ -424,6 +444,7 @@ const S = {
   month: null, view: "summary",
   q: "", scope: "month", cat: "", method: "", sort: "date",
   showZeroCats: false, listBuilt: false, limit: 80,
+  cashQ: "", cashDir: "", cashCat: "", cashAcc: "", cashLimit: 60,
   loading: false
 };
 
@@ -920,6 +941,168 @@ function updateList(){
   if (more) more.addEventListener("click", () => { S.limit += 120; updateList(); });
 }
 
+/* ================= 그리기: 통장(입출금) ================= */
+const cashItems = () => ((DATA && DATA.cash && DATA.cash.items) || []);
+const cashAccounts = () => ((DATA && DATA.cash && DATA.cash.accounts) || []);
+
+function cashMonthKeys(){
+  const keys = new Set(cashItems().map(t => t.month));
+  if (DATA && DATA.today) keys.add(DATA.today.slice(0,7));
+  if (S.month) keys.add(S.month);
+  return Array.from(keys).sort();
+}
+/* 상단 월 이동은 보고 있는 화면의 자료 범위를 쓴다 */
+function navKeys(){ return S.view === "cash" ? cashMonthKeys() : monthKeys(); }
+
+function cashMonthStats(k){
+  const list = cashItems().filter(t => t.month === k);
+  const inSum = list.filter(t => t.dir === "입금").reduce((s, t) => s + t.amt, 0);
+  const outSum = list.filter(t => t.dir === "출금").reduce((s, t) => s + t.amt, 0);
+  return { key: k, count: list.length, in: inSum, out: outSum, net: inSum - outSum };
+}
+
+function cashCats(){
+  const out = [];
+  cashItems().forEach(t => { if (t.cat && out.indexOf(t.cat) < 0) out.push(t.cat); });
+  return out;
+}
+
+function filteredCash(){
+  const q = S.cashQ.trim().toLowerCase();
+  return cashItems().filter(t => {
+    if (t.month !== S.month) return false;
+    if (S.cashDir && t.dir !== S.cashDir) return false;
+    if (S.cashCat && t.cat !== S.cashCat) return false;
+    if (S.cashAcc && t.account !== S.cashAcc) return false;
+    if (q) {
+      const hay = (t.name + " " + t.note + " " + t.cat + " " + t.account + " " + t.dir).toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  }).sort((a, b) => b.date.localeCompare(a.date) || b.row - a.row);
+}
+
+function cashCardsHtml(){
+  const accs = cashAccounts();
+  const balSum = accs.reduce((s, a) => s + (a.bal == null ? 0 : a.bal), 0);
+  const accCard = '<section class="card">' +
+    '<div class="card-h"><h2>계좌 잔액</h2><span class="sub">' + (accs.length ? '합계 ' + nf(balSum) + '원' : '') + '</span></div>' +
+    (accs.length
+      ? accs.map(a =>
+        '<div class="accrow"><span class="an">' + esc(a.account) +
+          '<b>' + (a.date ? mmdd(a.date) + ' 마지막 거래 · ' + a.count + '건' : '') + '</b></span>' +
+          '<span class="ab num">' + (a.bal == null ? '—' : nf(a.bal)) + '</span></div>').join("")
+      : '<div class="empty">내역 없음</div>') +
+    '<div class="cnote">시트 ‘입출금 내역’ 마지막 거래의 잔액입니다.</div>' +
+    '</section>';
+
+  const st = cashMonthStats(S.month);
+  const monCard = '<section class="card">' +
+    '<div class="card-h"><h2>' + (+S.month.slice(5,7)) + '월 입출금</h2><span class="sub">' + st.count + '건</span></div>' +
+    '<div class="kpis">' +
+      '<div class="kpi"><span>입금</span><b class="num in">' + nf(st.in) + '</b></div>' +
+      '<div class="kpi"><span>출금</span><b class="num">' + nf(st.out) + '</b></div>' +
+      '<div class="kpi"><span>순액</span><b class="num' + (st.net < 0 ? ' badn' : '') + '">' +
+        (st.net > 0 ? '+' : (st.net < 0 ? '−' : '')) + nf(Math.abs(st.net)) + '</b></div>' +
+    '</div>' +
+    '<div class="cnote">계좌 확인용 1원 거래까지 넣은 합계입니다.</div>' +
+    '</section>';
+  return accCard + monCard;
+}
+
+function renderCash(){
+  const host = el("viewCash").firstElementChild;
+  host.innerHTML =
+    '<div class="lbar">' +
+      '<div class="search"><input id="cq" type="search" placeholder="거래내용·계좌 검색" autocomplete="off" enterkeyhint="search">' +
+      '<button id="cqClear" type="button" aria-label="지우기">×</button></div>' +
+      '<div class="filters">' +
+        '<button class="chipb" data-cdir="" type="button">전체</button>' +
+        '<button class="chipb" data-cdir="입금" type="button">입금</button>' +
+        '<button class="chipb" data-cdir="출금" type="button">출금</button>' +
+        '<select class="sel" id="cCat"></select>' +
+        '<select class="sel" id="cAcc"></select>' +
+      '</div>' +
+      '<div class="lsum" id="csum"></div>' +
+    '</div>' +
+    '<div class="grid">' + cashCardsHtml() + '</div>' +
+    '<section class="card" style="margin-top:12px"><div class="rows" id="cBody"></div></section>';
+
+  const q = el("cq");
+  q.value = S.cashQ;
+  q.addEventListener("input", e => { S.cashQ = e.target.value; S.cashLimit = 60; updateCash(); });
+  el("cqClear").addEventListener("click", () => { S.cashQ = ""; q.value = ""; S.cashLimit = 60; updateCash(); });
+
+  const cats = cashCats(), accs = cashAccounts();
+  if (S.cashCat && cats.indexOf(S.cashCat) < 0) S.cashCat = "";
+  if (S.cashAcc && !accs.some(a => a.account === S.cashAcc)) S.cashAcc = "";
+  el("cCat").innerHTML = '<option value="">분류 전체</option>' +
+    cats.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join("");
+  el("cAcc").innerHTML = '<option value="">계좌 전체</option>' +
+    accs.map(a => '<option value="' + esc(a.account) + '">' + esc(a.account) + '</option>').join("");
+  el("cCat").value = S.cashCat;
+  el("cAcc").value = S.cashAcc;
+  el("cCat").addEventListener("change", e => { S.cashCat = e.target.value; S.cashLimit = 60; updateCash(); });
+  el("cAcc").addEventListener("change", e => { S.cashAcc = e.target.value; S.cashLimit = 60; updateCash(); });
+
+  document.querySelectorAll("#viewCash [data-cdir]").forEach(b => {
+    b.addEventListener("click", () => { S.cashDir = b.dataset.cdir || ""; S.cashLimit = 60; updateCash(); });
+  });
+  updateCash();
+}
+
+function updateCash(){
+  const body = el("cBody");
+  if (!body) return;
+  document.querySelectorAll("#viewCash [data-cdir]").forEach(b => {
+    b.classList.toggle("on", (b.dataset.cdir || "") === S.cashDir);
+  });
+
+  const list = filteredCash();
+  const shown = list.slice(0, S.cashLimit);
+  const totIn = list.filter(t => t.dir === "입금").reduce((s, t) => s + t.amt, 0);
+  const totOut = list.filter(t => t.dir === "출금").reduce((s, t) => s + t.amt, 0);
+  el("csum").innerHTML = '<b>' + list.length + '건</b><span>입금 ' + nf(totIn) + '원 · 출금 ' + nf(totOut) + '원</span>';
+
+  let html = shown.map(t =>
+    '<button class="lrow" data-cash="' + t.row + '" type="button">' +
+      '<span class="ld num">' + mmdd(t.date) + '</span>' +
+      '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.bank || t.account) + (t.cat ? ' · ' + esc(t.cat) : '') + '</i></span>' +
+      '<span class="la num' + (t.dir === "입금" ? ' cin' : '') + '">' +
+        (t.dir === "입금" ? '+' : '−') + nf(t.amt) + '</span>' +
+    '</button>').join("");
+
+  if (!list.length) {
+    const hasMonth = cashItems().some(t => t.month === S.month);
+    html = '<div class="empty">' + (hasMonth ? '조건에 맞는 내역이 없습니다.' : monthLabel(S.month) + ' 입출금 내역이 없습니다.') + '</div>';
+  }
+  if (list.length > shown.length) {
+    html += '<button class="chipb" id="cMore" type="button" style="margin:12px 0 2px;width:100%">' +
+      (list.length - shown.length) + '건 더 보기</button>';
+  }
+  body.innerHTML = html;
+  const more = el("cMore");
+  if (more) more.addEventListener("click", () => { S.cashLimit += 120; updateCash(); });
+}
+
+/* 입출금 한 건 상세(읽기 전용) */
+function openCashItem(row){
+  const t = cashItems().find(x => x.row === +row);
+  if (!t) return;
+  const sign = t.dir === "입금" ? "+" : "−";
+  const html = sheetHead("입출금 상세", esc(t.date) + " (" + dowOf(t.date) + ") · 시트 ‘입출금 내역’ " + t.row + "행") +
+    '<div class="bigamt num' + (t.dir === "입금" ? " cin" : "") + '">' + sign + nf(t.amt) +
+      '<small style="font-size:14px;font-weight:600;color:var(--muted)"> 원 · ' + esc(t.dir) + '</small></div>' +
+    '<dl class="kv">' +
+      '<dt>계좌</dt><dd>' + esc(t.account) + '</dd>' +
+      '<dt>거래내용</dt><dd>' + esc(t.name) + '</dd>' +
+      '<dt>분류</dt><dd>' + esc(t.cat || '—') + '</dd>' +
+      '<dt>거래 후 잔액</dt><dd class="num">' + (t.bal == null ? '—' : nf(t.bal) + '원') + '</dd>' +
+      '<dt>비고</dt><dd>' + esc(t.note || '—') + '</dd>' +
+    '</dl>';
+  openSheet(html, () => openCashItem(t.row));
+}
+
 /* ================= 그리기: 고정비 ================= */
 function renderFixed(){
   const host = el("viewFixed").firstElementChild;
@@ -986,7 +1169,7 @@ function updShort(s){
 }
 
 function renderHeader(){
-  const keys = monthKeys();
+  const keys = navKeys();
   const i = keys.indexOf(S.month);
   el("mLabel").textContent = monthLabel(S.month);
   el("mPrev").disabled = i <= 0;
@@ -999,10 +1182,12 @@ function render(){
   renderHeader();
   if (S.view === "summary") renderSummary();
   else if (S.view === "list") renderList();
+  else if (S.view === "cash") renderCash();
   else renderFixed();
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.view === S.view));
   el("viewSummary").hidden = S.view !== "summary";
   el("viewList").hidden = S.view !== "list";
+  el("viewCash").hidden = S.view !== "cash";
   el("viewFixed").hidden = S.view !== "fixed";
   el("fab").hidden = false;
 }
@@ -1028,6 +1213,7 @@ function switchView(v){
 function setMonth(k){
   S.month = k;
   S.limit = 80;
+  S.cashLimit = 60;
   render();
 }
 
@@ -1385,8 +1571,17 @@ function openDay(d){
 }
 
 function openMonths(){
-  const keys = monthKeys().slice().reverse();
+  const cash = S.view === "cash";
+  const keys = (cash ? cashMonthKeys() : monthKeys()).slice().reverse();
   let rows = keys.map(k => {
+    if (cash) {
+      const st = cashMonthStats(k);
+      return '<button class="lrow" data-month="' + k + '" type="button">' +
+        '<span class="ld" style="width:auto">' + (k === S.month ? "●" : "") + '</span>' +
+        '<span class="ln"><b>' + monthLabel(k) + '</b><i>' + st.count + '건 · 입금 ' + nf(st.in) + ' · 출금 ' + nf(st.out) + '</i></span>' +
+        '<span class="la num">' + (st.net > 0 ? "+" : (st.net < 0 ? "−" : "")) + nf(Math.abs(st.net)) + '</span>' +
+      '</button>';
+    }
     const m = monthObj(k);
     return '<button class="lrow" data-month="' + k + '" type="button">' +
       '<span class="ld" style="width:auto">' + (k === S.month ? "●" : "") + '</span>' +
@@ -1394,7 +1589,7 @@ function openMonths(){
       '<span class="la num">' + amtTxt(m.spent) + '</span>' +
     '</button>';
   }).join("");
-  openSheet(sheetHead("월 선택", "지출 내역에 있는 달") + '<div class="rows">' + rows + '</div>', () => openMonths());
+  openSheet(sheetHead("월 선택", cash ? "입출금 내역에 있는 달" : "지출 내역에 있는 달") + '<div class="rows">' + rows + '</div>', () => openMonths());
 }
 
 /* ================= 지출 추가 ================= */
@@ -1550,7 +1745,7 @@ function showError(e){
 
 /* ================= 이벤트 ================= */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-cat],[data-method],[data-interest],[data-daylist],[data-day],[data-tx],[data-fixrow],[data-month],[data-view],[data-act],[data-goto]");
+  const t = ev.target.closest("[data-cat],[data-method],[data-interest],[data-daylist],[data-day],[data-tx],[data-cash],[data-fixrow],[data-month],[data-view],[data-act],[data-goto]");
   if (!t) return;
   if (t.dataset.cat != null && t.dataset.cat !== "") return openCat(t.dataset.cat);
   if (t.dataset.method != null && t.dataset.method !== "") return openMethod(t.dataset.method);
@@ -1558,6 +1753,7 @@ document.addEventListener("click", ev => {
   if (t.dataset.daylist) return openDays();
   if (t.dataset.day) return openDay(+t.dataset.day);
   if (t.dataset.tx) return openExpense(t.dataset.tx);
+  if (t.dataset.cash) return openCashItem(t.dataset.cash);
   if (t.dataset.fixrow) return openFixedItem(t.dataset.fixrow);
   if (t.dataset.month) { closeSheetsAll(); return setMonth(t.dataset.month); }
   if (t.dataset.view) return switchView(t.dataset.view);
@@ -1570,11 +1766,11 @@ document.addEventListener("click", ev => {
 });
 
 el("mPrev").addEventListener("click", () => {
-  const keys = monthKeys(), i = keys.indexOf(S.month);
+  const keys = navKeys(), i = keys.indexOf(S.month);
   if (i > 0) setMonth(keys[i-1]);
 });
 el("mNext").addEventListener("click", () => {
-  const keys = monthKeys(), i = keys.indexOf(S.month);
+  const keys = navKeys(), i = keys.indexOf(S.month);
   if (i >= 0 && i < keys.length - 1) setMonth(keys[i+1]);
 });
 el("mLabel").addEventListener("click", openMonths);
