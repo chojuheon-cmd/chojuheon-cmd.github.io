@@ -491,7 +491,8 @@ function topSheetCount(){
     '저장 뒤 탭을 눌러도 요약으로 돌아가는' 일이 생긴다) */
 function closeSheetsAll(toView){
   const n = topSheetCount();
-  const extra = (toView && NAV.stack.length && NAV.stack[NAV.stack.length - 1].kind === "view") ? 1 : 0;
+  /* 시트 층을 걷어낸 뒤에도 하위 탭(view) 층이 남아 있으면 그것까지 함께 정리한다 */
+  const extra = (toView && NAV.stack.length > n && NAV.stack[NAV.stack.length - n - 1].kind === "view") ? 1 : 0;
   hideSheet();
   const total = n + extra;
   if (!total) { if (toView) setView(toView); return; }
