@@ -1464,8 +1464,7 @@ async function submitAdd(ev){
     closeSheetsAll("summary");
     toast(nf(res.amount) + "원 저장 · " + monthLabel(res.month));
     S.month = res.month;
-    await load(true);
-    setView("summary");
+    await load(true);   /* 다시 읽어도 보고 있던 화면은 그대로 */
     return;
   }
   btn.disabled = false;
