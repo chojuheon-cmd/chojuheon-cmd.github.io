@@ -272,6 +272,15 @@
   .datewrap input{flex:1 1 auto; min-width:0}
   .datewrap .chipb{flex:0 0 auto; height:44px; padding:0 12px}
   .fld .amt{font-size:19px; font-weight:700; text-align:right; letter-spacing:-.01em}
+  .amtwrap{display:flex; gap:6px; align-items:center; min-width:0}
+  .amtwrap input{flex:1 1 auto; min-width:0}
+  .amtwrap .signbtn{
+    flex:0 0 auto; width:44px; height:44px; padding:0; border:1px solid var(--line); background:#fff;
+    border-radius:10px; font-size:20px; font-weight:700; line-height:1; color:var(--ink2); cursor:pointer;
+  }
+  .amtwrap .signbtn.on{background:#8a2b18; border-color:#8a2b18; color:#fff}
+  .amtwrap .signbtn:active{transform:scale(.97)}
+  .neg{color:var(--ok)}
   .submit{
     margin-top:6px; height:48px; border:0; border-radius:12px; background:var(--navy); color:#fff;
     font-size:15.5px; font-weight:800; cursor:pointer;
@@ -368,6 +377,25 @@ const el = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const nf = n => Number(n || 0).toLocaleString("ko-KR");
 const won = n => nf(n) + "원";
+/* 금액 표시: 음수(승인취소)는 초록색 */
+const amtTxt = v => (v < 0 ? '<span class="neg">' + nf(v) + '</span>' : nf(v));
+/* 금액 입력칸 글자 → 숫자. 선두 '-' 하나만 부호로 살린다 */
+const parseAmount = v => {
+  const raw = String(v == null ? "" : v);
+  const neg = raw.trim().charAt(0) === "-";
+  const digits = raw.replace(/[^0-9]/g, "");
+  if (!digits) return NaN;
+  return (neg ? -1 : 1) * Number(digits);
+};
+/* 금액 입력칸 표시: '-' 와 천 단위 쉼표 유지 */
+const fmtAmountInput = v => {
+  const raw = String(v == null ? "" : v);
+  const neg = raw.trim().charAt(0) === "-";
+  const digits = raw.replace(/[^0-9]/g, "").slice(0, 9);
+  if (!digits) return neg ? "-" : "";
+  return (neg ? "-" : "") + Number(digits).toLocaleString("ko-KR");
+};
+const AMT_MAX = 100000000;
 const pctOf = (a, b) => (b > 0 ? (a / b) * 100 : 0);
 const pctS = (a, b, d) => (b > 0 ? pctOf(a, b).toFixed(d == null ? 1 : d) + "%" : "—");
 const monthLabel = k => (+k.slice(0,4)) + "년 " + (+k.slice(5,7)) + "월";
@@ -600,7 +628,7 @@ function renderSummary(){
       '<div class="hr-k">예산 소진</div>' +
       '<div class="hr-v num">' + pctS(spent, budget) + '</div>' +
     '</div></div>' +
-    '<div class="gauge"><i class="' + gcls + '" style="width:' + Math.min(100, rate * 100).toFixed(1) + '%"></i></div>' +
+    '<div class="gauge"><i class="' + gcls + '" style="width:' + Math.max(0, Math.min(100, rate * 100)).toFixed(1) + '%"></i></div>' +
     '<div class="chips">' +
       '<div class="chip"><span>월 예산</span><b class="num">' + nf(budget) + '</b></div>' +
       '<div class="chip"><span>남은 예산</span><b class="num' + (remain < 0 ? ' neg' : '') + '">' + nf(remain) + '</b></div>' +
@@ -643,19 +671,19 @@ function renderSummary(){
   const cats = (DATA.budget.cats || []);
   const spentCats = cats
     .map(c => ({ name: c.name, budget: c.budget, spent: (m.byCat && m.byCat[c.name]) || 0 }))
-    .filter(c => c.spent > 0)
+    .filter(c => c.spent !== 0)          /* 승인취소로 음수가 된 카테고리도 목록에 남긴다 */
     .sort((a, b) => b.spent - a.spent);
   const zeroCats = cats
     .map(c => ({ name: c.name, budget: c.budget, spent: (m.byCat && m.byCat[c.name]) || 0 }))
-    .filter(c => c.spent <= 0);
+    .filter(c => c.spent === 0);
 
   const catRow = c => {
     const p = pctOf(c.spent, c.budget);
     const cls = c.spent > c.budget ? "over" : (p >= 90 ? "warn" : (p > 0 ? "" : "ok"));
     return '<button class="crow" data-cat="' + esc(c.name) + '" type="button">' +
       '<div class="ctop"><span class="cn">' + esc(c.name) + '</span>' +
-      '<span class="ca num">' + nf(c.spent) + '</span>' +
-      '<span class="cp num' + (c.spent > c.budget ? ' over' : '') + '">' + (c.budget ? p.toFixed(0) + '%' : '—') + '</span></div>' +
+      '<span class="ca num">' + amtTxt(c.spent) + '</span>' +
+      '<span class="cp num' + (c.spent > c.budget ? ' over' : '') + '">' + (c.budget && c.spent > 0 ? p.toFixed(0) + '%' : (c.spent < 0 ? '취소' : (c.budget ? '0%' : '—'))) + '</span></div>' +
       '<div class="cbar"><i class="' + cls + '" style="width:' + Math.min(100, Math.max(c.spent > 0 ? 2 : 0, p)).toFixed(1) + '%"></i></div>' +
     '</button>';
   };
@@ -677,10 +705,10 @@ function renderSummary(){
       (S.showZeroCats ? '지출 없는 카테고리 접기'
         : '지출 없는 카테고리 ' + zeroCats.length + '개 · 예산 ' + nf(zeroCats.reduce((s,c) => s + c.budget, 0)) + '원') + '</button>';
   }
-  if (interest > 0) {
+  if (interest !== 0) {
     catHtml += '<button class="crow" data-interest="1" type="button" style="border-top:1.5px solid #cdd6e0">' +
       '<div class="ctop"><span class="cn">이자·수수료<span class="tag">예산 외</span></span>' +
-      '<span class="ca num">' + nf(interest) + '</span>' +
+      '<span class="ca num">' + amtTxt(interest) + '</span>' +
       '<span class="cp num">' + pctS(interest, spent + interest) + '</span></div>' +
     '</button>';
   }
@@ -690,18 +718,18 @@ function renderSummary(){
 
   /* --- 결제수단 --- */
   const mm = Object.keys(m.byMethod || {}).map(k2 => ({ name: k2, amt: m.byMethod[k2] }))
-    .filter(x => x.amt > 0).sort((a, b) => b.amt - a.amt);
-  const msum = mm.reduce((s, x) => s + x.amt, 0) || 1;
-  const mtotal = mm.reduce((s, x) => s + x.amt, 0);
+    .filter(x => x.amt !== 0).sort((a, b) => b.amt - a.amt);      /* 승인취소(음수) 수단도 남긴다 */
+  const mtotal = mm.reduce((s, x) => s + x.amt, 0);               /* 이자·수수료 제외 → 이번 달 지출과 같아야 한다 */
+  const posSum = mm.filter(x => x.amt > 0).reduce((s, x) => s + x.amt, 0) || 1;
   let stack = "", mrows = "";
   mm.forEach((x, i) => {
     const c = PAL[i % PAL.length];
-    stack += '<i style="width:' + (x.amt / msum * 100).toFixed(2) + '%;background:' + c + '"></i>';
+    stack += '<i style="width:' + (x.amt > 0 ? (x.amt / posSum * 100).toFixed(2) : 0) + '%;background:' + c + '"></i>';
     mrows += '<button class="mrow" data-method="' + esc(x.name) + '" type="button">' +
       '<span class="dot" style="background:' + c + '"></span>' +
       '<span class="mn">' + esc(x.name) + '</span>' +
-      '<span class="ma num">' + nf(x.amt) + '</span>' +
-      '<span class="mp num">' + pctS(x.amt, msum) + '</span>' +
+      '<span class="ma num">' + amtTxt(x.amt) + '</span>' +
+      '<span class="mp num">' + (mtotal !== 0 ? (x.amt / mtotal * 100).toFixed(1) + '%' : '—') + '</span>' +
     '</button>';
   });
   const methodCard = '<section class="card">' +
@@ -734,7 +762,7 @@ function renderSummary(){
       '<button class="lrow" data-tx="' + t.row + '" type="button">' +
         '<span class="ld num">' + mmdd(t.date) + '</span>' +
         '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.method) + ' · ' + esc(t.cat) + (t.cat === "이자·수수료" ? ' (예산 외)' : '') + '</i></span>' +
-        '<span class="la num">' + nf(t.amt) + '</span>' +
+        '<span class="la num">' + amtTxt(t.amt) + '</span>' +
       '</button>').join("") : '<div class="empty">내역 없음</div>') +
     '</section>';
 
@@ -747,7 +775,7 @@ function renderSummary(){
       const p = pctOf(c.spent, c.budget);
       return '<button class="crow" data-cat="' + esc(c.name) + '" type="button" style="padding:8px 0">' +
         '<div class="ctop"><span class="cn">' + esc(c.name) + '</span>' +
-        '<span class="ca num">' + nf(c.spent) + '</span>' +
+        '<span class="ca num">' + amtTxt(c.spent) + '</span>' +
         '<span class="cp num' + (c.spent > c.budget ? ' over' : '') + '">' + (c.budget ? p.toFixed(0) + '%' : '—') + '</span></div>' +
         '<div class="cbar"><i class="' + (c.spent > c.budget ? 'over' : (p >= 90 ? 'warn' : 'ok')) + '" style="width:' + Math.min(100, p).toFixed(1) + '%"></i></div>' +
       '</button>';
@@ -758,7 +786,7 @@ function renderSummary(){
 
   /* --- 예산 외 --- */
   const wholeSpent = spent + interest;
-  const interestCard = interest > 0
+  const interestCard = interest !== 0
     ? '<section class="card">' +
         '<button class="chartbtn" data-interest="1" type="button">' +
         '<div class="card-h" style="margin:0"><h2>예산 외 · 이자·수수료</h2><span class="sub">' + pctS(interest, wholeSpent) + ' ›</span></div>' +
@@ -860,7 +888,7 @@ function updateList(){
     '<button class="lrow" data-tx="' + t.row + '" type="button">' +
       '<span class="ld num">' + mmdd(t.date) + '</span>' +
       '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.method) + ' · ' + esc(t.cat) + '</i></span>' +
-      '<span class="la num">' + nf(t.amt) + '</span>' +
+      '<span class="la num">' + amtTxt(t.amt) + '</span>' +
     '</button>').join("");
 
   if (!list.length) html = '<div class="empty">조건에 맞는 내역이 없습니다.</div>';
@@ -886,7 +914,7 @@ function renderFixed(){
       const p = pctOf(c.spent, c.budget);
       return '<div class="frow" style="grid-template-columns:1fr">' +
         '<div class="ctop"><span class="cn">' + esc(c.name) + '</span>' +
-        '<span class="ca num">' + nf(c.spent) + '</span>' +
+        '<span class="ca num">' + amtTxt(c.spent) + '</span>' +
         '<span class="cp num' + (c.spent > c.budget ? ' over' : '') + '">' + (c.budget ? p.toFixed(0) + '%' : '—') + '</span></div>' +
         '<div class="cbar" style="margin-top:6px"><i class="' + (c.spent > c.budget ? 'over' : (p >= 90 ? 'warn' : 'ok')) + '" style="width:' + Math.min(100, p).toFixed(1) + '%"></i></div>' +
       '</div>';
@@ -1040,7 +1068,7 @@ function openCat(cat){
     '<button class="lrow" data-tx="' + t.row + '" type="button">' +
       '<span class="ld num">' + mmdd(t.date) + '</span>' +
       '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.method) + ' · ' + esc(t.kind) + '</i></span>' +
-      '<span class="la num">' + nf(t.amt) + '</span>' +
+      '<span class="la num">' + amtTxt(t.amt) + '</span>' +
     '</button>').join("") : '<div class="empty">내역 없음</div>') + '</div>' +
     '<div class="sh-tot"><span>합계</span><b class="num">' + nf(tot) + '원</b></div>';
   openSheet(html, () => openCat(cat));
@@ -1056,7 +1084,7 @@ function openMethod(method){
     '<button class="lrow" data-tx="' + t.row + '" type="button">' +
       '<span class="ld num">' + mmdd(t.date) + '</span>' +
       '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.cat) + '</i></span>' +
-      '<span class="la num">' + nf(t.amt) + '</span>' +
+      '<span class="la num">' + amtTxt(t.amt) + '</span>' +
     '</button>').join("") : '<div class="empty">내역 없음</div>') + '</div>' +
     '<div class="sh-tot"><span>합계</span><b class="num">' + nf(tot) + '원</b></div>';
   openSheet(html, () => openMethod(method));
@@ -1071,7 +1099,7 @@ function openInterest(){
     '<button class="lrow" data-tx="' + t.row + '" type="button">' +
       '<span class="ld num">' + mmdd(t.date) + '</span>' +
       '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.method) + '</i></span>' +
-      '<span class="la num">' + nf(t.amt) + '</span>' +
+      '<span class="la num">' + amtTxt(t.amt) + '</span>' +
     '</button>').join("") : '<div class="empty">내역 없음</div>') + '</div>' +
     '<div class="sh-tot"><span>합계</span><b class="num">' + nf(tot) + '원</b></div>';
   openSheet(html, () => openInterest());
@@ -1114,7 +1142,9 @@ function openExpense(row){
     '<form class="form" id="editf" novalidate>' +
       '<div class="fld"><label for="eDate">날짜</label><input id="eDate" type="date" value="' + t.date + '" required></div>' +
       '<div class="fld"><label for="eTime">시간</label><input id="eTime" type="time" value="' + esc(t.time || "") + '"></div>' +
-      '<div class="fld"><label for="eAmt">금액</label><input id="eAmt" class="amt num" type="text" inputmode="numeric" value="' + nf(t.amt) + '" autocomplete="off" required></div>' +
+      '<div class="fld"><label for="eAmt">금액</label><div class="amtwrap">' +
+        '<input id="eAmt" class="amt num" type="text" inputmode="numeric" value="' + nf(t.amt) + '" autocomplete="off" required>' +
+        '<button type="button" id="eSign" class="signbtn" aria-label="마이너스(승인취소) 금액" title="마이너스(승인취소)">−</button></div></div>' +
       '<div class="fld"><label for="eName">내용</label><input id="eName" type="text" value="' + esc(t.name) + '" autocomplete="off" required></div>' +
       '<div class="fld"><label for="eCat">카테고리</label><select id="eCat">' +
         cats.map(c => '<option value="' + esc(c) + '"' + (c === t.cat ? " selected" : "") + '>' + esc(c) + '</option>').join("") + '</select></div>' +
@@ -1133,10 +1163,16 @@ function openExpense(row){
   openSheet(html, () => openExpense(t.row));
 
   const amt = el("eAmt");
-  amt.addEventListener("input", () => {
-    const digits = amt.value.replace(/[^0-9]/g, "").slice(0, 9);
-    amt.value = digits ? Number(digits).toLocaleString("ko-KR") : "";
+  const signBtn = el("eSign");
+  const syncSign = () => { if (signBtn) signBtn.classList.toggle("on", String(amt.value).trim().charAt(0) === "-"); };
+  amt.addEventListener("input", () => { amt.value = fmtAmountInput(amt.value); syncSign(); });
+  if (signBtn) signBtn.addEventListener("click", () => {
+    const v = String(amt.value).trim();
+    amt.value = v.charAt(0) === "-" ? v.slice(1) : (v ? "-" + v : "-");
+    syncSign();
+    amt.focus();
   });
+  syncSign();
   el("eMethod").addEventListener("change", () => {
     const wrap = el("eMethodWrap");
     wrap.hidden = el("eMethod").value !== "__etc";
@@ -1154,7 +1190,7 @@ async function submitExpenseEdit(ev, t){
   const err = el("eErr"), btn = el("eSave");
   const date = el("eDate").value;
   const time = el("eTime").value || "";
-  const amount = Number((el("eAmt").value || "").replace(/[^0-9]/g, ""));
+  const amount = parseAmount(el("eAmt").value);          /* 음수(승인취소)도 그대로 */
   const name = el("eName").value.trim();
   const cat = el("eCat").value;
   const methodSel = el("eMethod").value;
@@ -1163,7 +1199,8 @@ async function submitExpenseEdit(ev, t){
   const note = el("eNote").value.trim();
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return (err.textContent = "날짜를 골라 주세요.");
-  if (!amount) return (err.textContent = "금액을 입력해 주세요.");
+  if (!isFinite(amount) || amount === 0) return (err.textContent = "금액을 입력해 주세요.");
+  if (Math.abs(amount) > AMT_MAX) return (err.textContent = "금액이 너무 큽니다(1억 원 이하).");
   if (!name) return (err.textContent = "내용을 입력해 주세요.");
   if (!method) return (err.textContent = "결제수단을 골라 주세요.");
 
@@ -1316,7 +1353,7 @@ function openDays(){
     rows += '<button class="lrow" data-day="' + d + '" type="button">' +
       '<span class="ld">' + (+S.month.slice(5,7)) + "/" + d + '</span>' +
       '<span class="ln"><b>' + dowOf(S.month + "-" + String(d).padStart(2,"0")) + "요일</b></span>" +
-      '<span class="la num">' + nf(v) + '</span>' +
+      '<span class="la num">' + amtTxt(v) + '</span>' +
     '</button>';
   }
   openSheet(sheetHead("일별 지출", monthLabel(S.month) + " · 날짜를 누르면 내역") +
@@ -1332,7 +1369,7 @@ function openDay(d){
       '<button class="lrow" data-tx="' + t.row + '" type="button">' +
         '<span class="ld num">' + mmdd(t.date) + '</span>' +
         '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.method) + ' · ' + esc(t.cat) + '</i></span>' +
-        '<span class="la num">' + nf(t.amt) + '</span>' +
+        '<span class="la num">' + amtTxt(t.amt) + '</span>' +
       '</button>').join("") + '</div>' +
     '<div class="sh-tot"><span>합계</span><b class="num">' + nf(sum(list)) + '원</b></div>', () => openDay(d));
 }
@@ -1344,7 +1381,7 @@ function openMonths(){
     return '<button class="lrow" data-month="' + k + '" type="button">' +
       '<span class="ld" style="width:auto">' + (k === S.month ? "●" : "") + '</span>' +
       '<span class="ln"><b>' + monthLabel(k) + '</b><i>' + m.count + '건</i></span>' +
-      '<span class="la num">' + nf(m.spent) + '</span>' +
+      '<span class="la num">' + amtTxt(m.spent) + '</span>' +
     '</button>';
   }).join("");
   openSheet(sheetHead("월 선택", "지출 내역에 있는 달") + '<div class="rows">' + rows + '</div>', () => openMonths());
@@ -1362,7 +1399,9 @@ function openAdd(){
   const html = sheetHead("지출 추가", "시트 ‘지출 내역’ 맨 아래에 한 줄로 들어갑니다") +
     '<form class="form" id="addf" novalidate>' +
       '<div class="fld"><label for="fDate">날짜</label><div class="datewrap"><input id="fDate" type="date" value="' + defDate + '" required><button type="button" id="fToday" class="chipb">오늘</button></div></div>' +
-      '<div class="fld"><label for="fAmt">금액</label><input id="fAmt" class="amt num" type="text" inputmode="numeric" placeholder="0" autocomplete="off" required></div>' +
+      '<div class="fld"><label for="fAmt">금액</label><div class="amtwrap">' +
+        '<input id="fAmt" class="amt num" type="text" inputmode="numeric" placeholder="0" autocomplete="off" required>' +
+        '<button type="button" id="fSign" class="signbtn" aria-label="마이너스(승인취소) 금액" title="마이너스(승인취소)">−</button></div></div>' +
       '<div class="fld"><label for="fName">내용</label><input id="fName" type="text" placeholder="가맹점 · 내용" autocomplete="off" required></div>' +
       '<div class="fld"><label for="fCat">카테고리</label><select id="fCat">' + cats.map(c => '<option value="' + esc(c) + '"' + (c === "기타" ? " selected" : "") + '>' + esc(c) + '</option>').join("") + '</select></div>' +
       '<div class="fld"><label for="fMethod">결제수단</label><select id="fMethod">' + methods.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join("") + '<option value="__etc">직접 입력</option></select></div>' +
@@ -1375,13 +1414,19 @@ function openAdd(){
   openSheet(html, () => openAdd());
 
   const amt = el("fAmt");
+  const signBtn = el("fSign");
+  const syncSign = () => { if (signBtn) signBtn.classList.toggle("on", String(amt.value).trim().charAt(0) === "-"); };
   el("fToday").addEventListener("click", () => {
     if (DATA && DATA.today) el("fDate").value = DATA.today;
   });
-  amt.addEventListener("input", () => {
-    const digits = amt.value.replace(/[^0-9]/g, "").slice(0, 9);
-    amt.value = digits ? Number(digits).toLocaleString("ko-KR") : "";
+  amt.addEventListener("input", () => { amt.value = fmtAmountInput(amt.value); syncSign(); });
+  if (signBtn) signBtn.addEventListener("click", () => {
+    const v = String(amt.value).trim();
+    amt.value = v.charAt(0) === "-" ? v.slice(1) : (v ? "-" + v : "-");
+    syncSign();
+    amt.focus();
   });
+  syncSign();
   const sel = el("fMethod");
   sel.addEventListener("change", () => {
     const wrap = el("fMethodWrap");
@@ -1396,7 +1441,7 @@ async function submitAdd(ev){
   ev.preventDefault();
   const err = el("fErr"), btn = el("fSave");
   const date = el("fDate").value;
-  const amount = Number((el("fAmt").value || "").replace(/[^0-9]/g, ""));
+  const amount = parseAmount(el("fAmt").value);          /* 음수(승인취소)도 그대로 */
   const name = el("fName").value.trim();
   const cat = el("fCat").value;
   const methodSel = el("fMethod").value;
@@ -1405,7 +1450,8 @@ async function submitAdd(ev){
   const note = el("fNote").value.trim();
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return (err.textContent = "날짜를 골라 주세요.");
-  if (!amount) return (err.textContent = "금액을 입력해 주세요.");
+  if (!isFinite(amount) || amount === 0) return (err.textContent = "금액을 입력해 주세요.");
+  if (Math.abs(amount) > AMT_MAX) return (err.textContent = "금액이 너무 큽니다(1억 원 이하).");
   if (!name) return (err.textContent = "내용을 입력해 주세요.");
   if (!method) return (err.textContent = "결제수단을 골라 주세요.");
 
