@@ -748,7 +748,7 @@ function renderSummary(){
       '<span class="dot" style="background:' + c + '"></span>' +
       '<span class="mn">' + esc(x.name) + '</span>' +
       '<span class="ma num">' + amtTxt(x.amt) + '</span>' +
-      '<span class="mp num">' + (mtotal !== 0 ? (x.amt / mtotal * 100).toFixed(1) + '%' : '—') + '</span>' +
+      '<span class="mp num">' + (mtotal > 0 ? (x.amt / mtotal * 100).toFixed(1) + '%' : '—') + '</span>' +
     '</button>';
   });
   const methodCard = '<section class="card">' +
