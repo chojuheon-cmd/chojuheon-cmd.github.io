@@ -387,13 +387,25 @@ const parseAmount = v => {
   if (!digits) return NaN;
   return (neg ? -1 : 1) * Number(digits);
 };
-/* 금액 입력칸 표시: '-' 와 천 단위 쉼표 유지 */
-const fmtAmountInput = v => {
-  const raw = String(v == null ? "" : v);
-  const neg = raw.trim().charAt(0) === "-";
-  const digits = raw.replace(/[^0-9]/g, "").slice(0, 9);
-  if (!digits) return neg ? "-" : "";
-  return (neg ? "-" : "") + Number(digits).toLocaleString("ko-KR");
+/* 금액 입력칸 표시 + 마이너스 토글.
+   부호 상태를 따로 들고 있어서 숫자를 지우거나 새로 써도 부호가 유지된다. */
+const bindAmountInput = (input, signBtn) => {
+  let neg = String(input.value).trim().charAt(0) === "-";
+  const paint = () => {
+    if (String(input.value).trim().charAt(0) === "-") neg = true;   /* 직접 '-'를 넣은 경우 */
+    const digits = String(input.value).replace(/[^0-9]/g, "").slice(0, 9);
+    input.value = digits ? (neg ? "-" : "") + Number(digits).toLocaleString("ko-KR") : "";
+    if (signBtn) signBtn.classList.toggle("on", neg);
+  };
+  input.addEventListener("input", paint);
+  if (signBtn) signBtn.addEventListener("click", () => {
+    neg = !neg;
+    const digits = String(input.value).replace(/[^0-9]/g, "").slice(0, 9);
+    input.value = digits ? (neg ? "-" : "") + Number(digits).toLocaleString("ko-KR") : "";
+    signBtn.classList.toggle("on", neg);
+    input.focus();
+  });
+  if (signBtn) signBtn.classList.toggle("on", neg);
 };
 const AMT_MAX = 100000000;
 const pctOf = (a, b) => (b > 0 ? (a / b) * 100 : 0);
@@ -1163,16 +1175,7 @@ function openExpense(row){
   openSheet(html, () => openExpense(t.row));
 
   const amt = el("eAmt");
-  const signBtn = el("eSign");
-  const syncSign = () => { if (signBtn) signBtn.classList.toggle("on", String(amt.value).trim().charAt(0) === "-"); };
-  amt.addEventListener("input", () => { amt.value = fmtAmountInput(amt.value); syncSign(); });
-  if (signBtn) signBtn.addEventListener("click", () => {
-    const v = String(amt.value).trim();
-    amt.value = v.charAt(0) === "-" ? v.slice(1) : (v ? "-" + v : "-");
-    syncSign();
-    amt.focus();
-  });
-  syncSign();
+  bindAmountInput(amt, el("eSign"));
   el("eMethod").addEventListener("change", () => {
     const wrap = el("eMethodWrap");
     wrap.hidden = el("eMethod").value !== "__etc";
@@ -1414,19 +1417,10 @@ function openAdd(){
   openSheet(html, () => openAdd());
 
   const amt = el("fAmt");
-  const signBtn = el("fSign");
-  const syncSign = () => { if (signBtn) signBtn.classList.toggle("on", String(amt.value).trim().charAt(0) === "-"); };
   el("fToday").addEventListener("click", () => {
     if (DATA && DATA.today) el("fDate").value = DATA.today;
   });
-  amt.addEventListener("input", () => { amt.value = fmtAmountInput(amt.value); syncSign(); });
-  if (signBtn) signBtn.addEventListener("click", () => {
-    const v = String(amt.value).trim();
-    amt.value = v.charAt(0) === "-" ? v.slice(1) : (v ? "-" + v : "-");
-    syncSign();
-    amt.focus();
-  });
-  syncSign();
+  bindAmountInput(amt, el("fSign"));
   const sel = el("fMethod");
   sel.addEventListener("change", () => {
     const wrap = el("fMethodWrap");
