@@ -485,13 +485,19 @@ function topSheetCount(){
   return n;
 }
 
-/* 저장·삭제 뒤처럼 모달을 한꺼번에 닫아야 할 때(히스토리도 같이 정리) */
-function closeSheetsAll(){
+/* 저장·삭제 뒤처럼 모달을 한꺼번에 닫아야 할 때(히스토리도 같이 정리).
+   toView 를 주면 하위 탭 층까지 함께 정리하고 그 화면으로 옮긴다.
+   (히스토리를 두 번 움직이면 늦게 도착한 popstate가 새로 쌓은 층을 닫아버려
+    '저장 뒤 탭을 눌러도 요약으로 돌아가는' 일이 생긴다) */
+function closeSheetsAll(toView){
   const n = topSheetCount();
+  const extra = (toView && NAV.stack.length && NAV.stack[NAV.stack.length - 1].kind === "view") ? 1 : 0;
   hideSheet();
-  if (!n) return;
-  NAV.stack.length -= n;
-  if (history.state && history.state.bnav){ NAV.force = true; try { history.go(-n); } catch(e){ NAV.force = false; } }
+  const total = n + extra;
+  if (!total) { if (toView) setView(toView); return; }
+  NAV.stack.length -= total;
+  if (extra) setView(toView);
+  if (history.state && history.state.bnav){ NAV.force = true; try { history.go(-total); } catch(e){ NAV.force = false; } }
 }
 
 /* ================= 데이터 ================= */
@@ -1455,11 +1461,11 @@ async function submitAdd(ev){
   const res = await sendAdd({ date, amount, name, cat, method, kind, note });
 
   if (res && res.ok) {
-    closeSheetsAll();
+    closeSheetsAll("summary");
     toast(nf(res.amount) + "원 저장 · " + monthLabel(res.month));
     S.month = res.month;
     await load(true);
-    switchView("summary");
+    setView("summary");
     return;
   }
   btn.disabled = false;
