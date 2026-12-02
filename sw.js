@@ -1,5 +1,5 @@
 /* 가계부 PWA 서비스 워커 — 앱 껍데기만 캐시하고 데이터는 항상 새로 받는다 */
-const CACHE = "budget-shell-v15";
+const CACHE = "budget-shell-v16";
 const SHELL = [
   "./",
   "./index.html",
@@ -9,7 +9,16 @@ const SHELL = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      /* 예전 서비스워커·브라우저 캐시가 낀 복사본이 아니라 서버의 최신 파일로 받는다 */
+      .then(c => Promise.all(SHELL.map(u =>
+        fetch(new Request(u, { cache: "reload" }))
+          .then(r => (r && r.ok) ? c.put(u, r) : null)
+          .catch(() => null)
+      )))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", e => {

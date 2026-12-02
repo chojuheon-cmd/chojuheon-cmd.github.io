@@ -409,6 +409,9 @@
 /* ================= 구성 ================= */
 const API_URL = "https://script.google.com/macros/s/AKfycbxfAQ6VHpLe5hCzYK9_ymR46ndg5LMUvCCNd5Bg8wPTH4BlpPdK7sMO75Qr53abvjwGOQ/exec";
 const KEY_STORAGE = "budget_key_v1";
+const DATA_CACHE = "budget_data_cache_v1";   /* 마지막으로 받은 데이터(즉시 그리기용) */
+const FETCH_TIMEOUT = 12000;                 /* 서버가 이 시간 동안 응답 없으면 포기 */
+const AUTO_REFRESH_MS = 5 * 60 * 1000;       /* 화면에 돌아왔을 때 자동 갱신 최소 간격 */
 
 const PAL = ["#16324f","#2f6f9e","#5b93bd","#8ab4d0","#1f8a5b","#6fb08c","#c47a12","#d9a441","#8b6fa8","#b1a3c7","#c0392b","#8b97a6"];
 
@@ -421,6 +424,22 @@ const PAL = ["#16324f","#2f6f9e","#5b93bd","#8ab4d0","#1f8a5b","#6fb08c","#c47a1
   }
 })();
 function storedKey(){ try { return localStorage.getItem(KEY_STORAGE) || ""; } catch(e){ return ""; } }
+
+/* 받은 데이터를 폰에 남겨 두었다가 다음에 열 때 먼저 그린다(Stale-While-Revalidate).
+   열쇠가 다르면 남의 데이터를 보여 주지 않도록 쓰지 않는다. */
+function readCache(){
+  try {
+    const raw = localStorage.getItem(DATA_CACHE);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    if (!o || !o.data || !o.cached_at) return null;
+    if (o.key !== storedKey()) return null;
+    return o;
+  } catch(e){ return null; }
+}
+function writeCache(d){
+  try { localStorage.setItem(DATA_CACHE, JSON.stringify({ v: 1, key: storedKey(), cached_at: Date.now(), data: d })); } catch(e){}
+}
 
 /* ================= 도우미 ================= */
 const el = id => document.getElementById(id);
@@ -470,6 +489,8 @@ const dowOf = s => DOW[new Date(s + "T12:00:00").getDay()];
 
 /* ================= 상태 ================= */
 let DATA = null;
+let dataAt = 0;           /* 지금 화면에 그려진 데이터를 받아온 시각(ms). 0이면 모름 */
+let refreshing = false;   /* 뒤에서 최신 데이터를 받는 중 */
 const S = {
   month: null, view: "summary",
   q: "", scope: "month", cat: "", method: "", sort: "date",
@@ -563,7 +584,18 @@ async function fetchData(){
   const key = storedKey();
   if (!key) throw new Error("key");
   const url = API_URL + "?action=data&key=" + encodeURIComponent(key) + "&t=" + Date.now();
-  const res = await fetch(url, { cache: "no-store" });
+  /* 12초 안에 응답이 없으면 포기한다(그동안 저장된 화면을 그대로 보여 준다) */
+  const ctrl = (typeof AbortController === "function") ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch(e){} }, FETCH_TIMEOUT) : null;
+  let res;
+  try {
+    res = await fetch(url, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+  } catch(e) {
+    if (e && e.name === "AbortError") throw new Error("시간 초과");
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   if (!res.ok) throw new Error("HTTP " + res.status);
   const json = await res.json();
   if (!json || json.ok !== true) throw new Error(json && json.error ? json.error : "bad data");
@@ -1583,6 +1615,19 @@ function updShort(s){
   const m = String(s || "").match(/(\d{1,2})월\s*(\d{1,2})일\s*(\d{1,2}:\d{2})/);
   return m ? (+m[1]) + "/" + (+m[2]) + " " + m[3] : String(s || "");
 }
+/* 데이터를 받은 시각(ms) → 12/2 17:51 */
+function clockShort(ts){
+  const d = new Date(ts);
+  return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+function updLabel(){
+  if (!DATA) return;
+  const stamp = dataAt ? clockShort(dataAt) : (DATA.updatedLabel ? updShort(DATA.updatedLabel) : "");
+  const txt = stamp ? stamp + " 기준" : "";
+  el("upd").textContent = txt;
+  const full = dataAt ? clockShort(dataAt) + " 기준" : (DATA.updatedLabel ? DATA.updatedLabel + " 기준" : "");
+  el("upd").title = refreshing ? "최신 데이터를 받는 중 · " + full : full;
+}
 
 function renderHeader(){
   const keys = navKeys();
@@ -1590,8 +1635,7 @@ function renderHeader(){
   el("mLabel").textContent = monthLabel(S.month);
   el("mPrev").disabled = i <= 0;
   el("mNext").disabled = i < 0 || i >= keys.length - 1;
-  el("upd").textContent = DATA.updatedLabel ? updShort(DATA.updatedLabel) + " 기준" : "";
-  el("upd").title = DATA.updatedLabel ? DATA.updatedLabel + " 기준" : "";
+  updLabel();
 }
 
 function render(){
@@ -2120,22 +2164,46 @@ async function refreshNow(){
 }
 
 /* ================= 로드 ================= */
+/* 받아온 데이터를 화면 상태에 반영한다 */
+function applyData(d, at){
+  DATA = d;
+  dataAt = at || 0;
+  const keys = monthKeys();
+  if (!S.month || keys.indexOf(S.month) < 0) {
+    S.month = keys.indexOf(d.sheetMonth) >= 0 ? d.sheetMonth : (keys[keys.length - 1] || (d.today || "").slice(0,7));
+  }
+  S.listBuilt = false;
+}
+
+/* 1) 저장된 데이터가 있으면 서버를 기다리지 않고 바로 그리고
+   2) 새 데이터는 뒤에서 받아 조용히 갈아 끼운다 */
 async function load(silent){
   if (S.loading) return false;
   S.loading = true;
+  if (!DATA) {
+    const c = readCache();
+    if (c) { applyData(c.data, c.cached_at); render(); }
+  }
   try {
+    refreshing = true;
+    if (DATA) updLabel();
     const d = await fetchData();
-    DATA = d;
-    const keys = monthKeys();
-    if (!S.month || keys.indexOf(S.month) < 0) {
-      S.month = keys.indexOf(d.sheetMonth) >= 0 ? d.sheetMonth : (keys[keys.length - 1] || (d.today || "").slice(0,7));
-    }
-    S.listBuilt = false;
+    applyData(d, Date.now());
+    writeCache(d);
+    refreshing = false;
     document.querySelectorAll(".err").forEach(n => n.remove());
+    const y = window.scrollY || 0;
     render();
+    if (silent && y) window.scrollTo(0, y);
     return true;
   } catch (e) {
-    if (!silent) showError(e);
+    refreshing = false;
+    if (DATA) {
+      updLabel();
+      if (!silent) toast("최신 데이터를 받지 못했습니다. 저장해 둔 내용을 보여 드립니다.");
+    } else {
+      showError(e);
+    }
     return false;
   } finally {
     S.loading = false;
@@ -2196,7 +2264,12 @@ el("refresh").addEventListener("click", refreshNow);
 el("fab").addEventListener("click", () => (S.view === "cash" ? openCashAdd() : openAdd()));
 el("scrim").addEventListener("click", closeSheet);
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeSheet(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && DATA) load(true); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !DATA) return;
+  /* 다른 앱에 갔다 돌아올 때마다 3~4초를 다시 기다리지 않게, 5분이 지났을 때만 새로 받는다 */
+  if (Date.now() - dataAt < AUTO_REFRESH_MS) return;
+  load(true);
+});
 
 /* 뒤로가기(안드로이드 버튼·제스처, 브라우저 뒤로가기 버튼) */
 window.addEventListener("popstate", () => {
