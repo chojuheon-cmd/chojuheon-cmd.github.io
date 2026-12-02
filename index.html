@@ -689,11 +689,11 @@ function renderSummary(){
   const lng = s => (s.length >= 10 ? ' long' : '');
   const netTxt = (cst.net > 0 ? '+' : (cst.net < 0 ? '−' : '')) + nf(Math.abs(cst.net));
   const cashCard = '<section class="card">' +
-    '<div class="card-h"><h2>' + (+k.slice(5,7)) + '월 수지</h2><span class="sub">통장 · ' + cst.count + '건</span></div>' +
+    '<div class="card-h"><h2>' + (+k.slice(5,7)) + '월 현금 흐름</h2><span class="sub">통장 · ' + cst.count + '건</span></div>' +
     '<div class="kpis two">' +
       '<div class="kpi"><span>수입</span><b class="num in' + lng(nf(cst.in)) + '">' + nf(cst.in) + '</b></div>' +
       '<div class="kpi"><span>지출</span><b class="num' + lng(nf(cst.out)) + '">' + nf(cst.out) + '</b></div>' +
-      '<div class="kpi"><span>순수지</span><b class="num' + (cst.net < 0 ? ' badn' : (cst.net > 0 ? ' in' : '')) + lng(netTxt) + '">' + netTxt + '</b></div>' +
+      '<div class="kpi"><span>순증감</span><b class="num' + (cst.net < 0 ? ' badn' : (cst.net > 0 ? ' in' : '')) + lng(netTxt) + '">' + netTxt + '</b></div>' +
       '<div class="kpi"><span>계좌 잔액</span><b class="num' + lng(nf(cBal)) + '">' + nf(cBal) + '</b></div>' +
     '</div>' +
   '</section>';
