@@ -698,8 +698,8 @@ function renderSummary(){
     '</div>' +
   '</section>';
 
-  /* 확인 필요 — 카테고리가 '기타'이거나 비고에 '확인 필요'가 들어간 건 */
-  const flagged = (DATA.tx || []).filter(t => t.month === k && (t.cat === "기타" || String(t.note || "").indexOf("확인 필요") >= 0));
+  /* 확인 필요 — 카테고리가 '기타'인 건 */
+  const flagged = (DATA.tx || []).filter(t => t.month === k && t.cat === "기타");
 
   const gcls = rate >= 0.9 ? "bad" : (rate >= 0.7 ? "warn" : "");
 
@@ -960,7 +960,7 @@ function filteredTx(){
     if (S.scope === "month" && t.month !== S.month) return false;
     if (S.cat && t.cat !== S.cat) return false;
     if (S.method && t.method !== S.method) return false;
-    if (S.flag === "check" && !(t.cat === "기타" || String(t.note || "").indexOf("확인 필요") >= 0)) return false;
+    if (S.flag === "check" && t.cat !== "기타") return false;
     if (q) {
       const hay = (t.name + " " + t.note + " " + t.cat + " " + t.method).toLowerCase();
       if (hay.indexOf(q) < 0) return false;
