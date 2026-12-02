@@ -327,6 +327,15 @@
   .submit:active{transform:scale(.99)}
   .submit[disabled]{opacity:.6}
   .ferr{color:var(--bad); font-size:12px; min-height:0}
+  /* 현금(ATM) 출금 → 지출 기록 */
+  .fld .roline{display:flex; align-items:center; gap:8px; min-width:0; height:44px; border:1px solid var(--line);
+    border-radius:10px; background:#f2f5f8; padding:0 11px}
+  .fld .roline b{font-size:15px; font-weight:700; white-space:nowrap}
+  .fld .roline span{font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .skipbtn{width:100%; height:44px; margin-top:8px; border:1px solid var(--line); background:#fff; color:var(--ink2);
+    border-radius:12px; font-size:13.5px; font-weight:600; font-family:inherit; cursor:pointer}
+  .skipbtn[disabled]{opacity:.6}
+  .lrow.cashrow .ln i{color:#a2703a}
   .toast{
     position:fixed; z-index:60; left:50%; transform:translateX(-50%);
     bottom:calc(var(--tabh) + 84px + env(safe-area-inset-bottom));
@@ -698,8 +707,10 @@ function renderSummary(){
     '</div>' +
   '</section>';
 
-  /* 확인 필요 — 카테고리가 '기타'인 건 */
+  /* 확인 필요 — 카테고리가 '기타'인 지출 + 아직 기록하지 않은 현금(ATM) 출금 */
   const flagged = (DATA.tx || []).filter(t => t.month === k && t.cat === "기타");
+  const flaggedC = flaggedCash(k);
+  const flagN = flagged.length + flaggedC.length;
 
   const gcls = rate >= 0.9 ? "bad" : (rate >= 0.7 ? "warn" : "");
 
@@ -881,9 +892,9 @@ function renderSummary(){
         '</button></section>'
     : "";
 
-  const flagRow = flagged.length
+  const flagRow = flagN
     ? '<button class="flagrow" data-flag="1" type="button"><span class="fdot"></span>' +
-      '<span>내용 확인 필요 <b>' + flagged.length + '건</b></span><span class="fgo">›</span></button>'
+      '<span>내용 확인 필요 <b>' + flagN + '건</b></span><span class="fgo">›</span></button>'
     : '';
   el("viewSummary").innerHTML = '<div class="wrap">' + flagRow + '<div class="grid">' +
     '<div class="col">' + html + daily + catCard + '</div>' +
@@ -956,7 +967,7 @@ function syncListControls(){
 
 function filteredTx(){
   const q = S.q.trim().toLowerCase();
-  return (DATA.tx || []).filter(t => {
+  const rows = (DATA.tx || []).filter(t => {
     if (S.scope === "month" && t.month !== S.month) return false;
     if (S.cat && t.cat !== S.cat) return false;
     if (S.method && t.method !== S.method) return false;
@@ -966,9 +977,20 @@ function filteredTx(){
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
-  }).sort(S.sort === "amount"
+  });
+
+  /* 확인 필요 화면에서는 아직 기록하지 않은 현금(ATM) 출금도 같이 보여 준다 */
+  if (S.flag === "check" && !S.cat && !S.method) {
+    flaggedCashAll().forEach(t => {
+      if (S.scope === "month" && t.month !== S.month) return;
+      if (q && (t.name + " " + t.note + " " + t.cat).toLowerCase().indexOf(q) < 0) return;
+      rows.push(Object.assign({}, t, { cash: true, method: cashMethodName() }));
+    });
+  }
+
+  return rows.sort(S.sort === "amount"
     ? (a, b) => (b.amt - a.amt) || b.date.localeCompare(a.date)
-    : (a, b) => b.date.localeCompare(a.date) || b.row - a.row);
+    : (a, b) => b.date.localeCompare(a.date) || (b.row || 0) - (a.row || 0));
 }
 
 function updateList(){
@@ -976,20 +998,32 @@ function updateList(){
   if (!body) return;
   const list = filteredTx();
   const shown = list.slice(0, S.limit);
-  const tot = list.reduce((s, t) => s + t.amt, 0);
-  const itot = list.filter(t => t.cat === "이자·수수료").reduce((s, t) => s + t.amt, 0);
+  const cashOnes = list.filter(t => t.cash);
+  const expOnes = list.filter(t => !t.cash);
+  const tot = expOnes.reduce((s, t) => s + t.amt, 0);
+  const ctot = cashOnes.reduce((s, t) => s + t.amt, 0);
+  const itot = expOnes.filter(t => t.cat === "이자·수수료").reduce((s, t) => s + t.amt, 0);
 
-  el("lsum").innerHTML = '<b>' + list.length + '건</b><span>·</span><b>' + nf(tot) + '원</b>' +
+  el("lsum").innerHTML = '<b>' + list.length + '건</b>' +
+    (expOnes.length ? '<span>·</span><b>' + nf(tot) + '원</b>' : '') +
+    (cashOnes.length ? '<span>· 현금 출금 ' + nf(ctot) + '원</span>' : '') +
     (itot > 0 ? '<span class="note">이자·수수료 ' + nf(itot) + ' 포함</span>' : '');
 
-  let html = shown.map(t =>
-    '<button class="lrow" data-tx="' + t.row + '" type="button">' +
+  let html = shown.map(t => t.cash
+    ? '<button class="lrow cashrow" data-cflag="' + t.row + '" type="button">' +
+        '<span class="ld num">' + mmdd(t.date) + '</span>' +
+        '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.bank || t.account) + ' · 현금 출금 · 눌러서 기록</i></span>' +
+        '<span class="la num">' + nf(t.amt) + '</span>' +
+      '</button>'
+    : '<button class="lrow" data-tx="' + t.row + '" type="button">' +
       '<span class="ld num">' + mmdd(t.date) + '</span>' +
       '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.method) + ' · ' + esc(t.cat) + '</i></span>' +
       '<span class="la num">' + amtTxt(t.amt) + '</span>' +
     '</button>').join("");
 
-  if (!list.length) html = '<div class="empty">조건에 맞는 내역이 없습니다.</div>';
+  if (!list.length) {
+    html = '<div class="empty">' + (S.flag === "check" ? '확인할 건이 없습니다.' : '조건에 맞는 내역이 없습니다.') + '</div>';
+  }
   if (list.length > shown.length) {
     html += '<button class="chipb" id="moreBtn" type="button" style="margin:12px 0 2px;width:100%">' +
       (list.length - shown.length) + '건 더 보기</button>';
@@ -1002,6 +1036,33 @@ function updateList(){
 /* ================= 그리기: 통장(입출금) ================= */
 const cashItems = () => ((DATA && DATA.cash && DATA.cash.items) || []);
 const cashAccounts = () => ((DATA && DATA.cash && DATA.cash.accounts) || []);
+
+/* ===== 현금(ATM) 출금 — 확인 필요에 띄우고 지출로 기록 ===== */
+/* 출금이면서 거래내용·분류에 ATM·CD·현금인출·현금출금이 든 건. 비고에 [지출반영]·[확인완료]가 있으면 끝난 건. */
+const ATM_RE = /\bATM\b|\bCD\b|현금인출|현금출금|현금 출금/i;
+const CASH_DONE_RE = /\[지출반영\]|\[확인완료\]/;
+function isCashFlag(t){
+  if (!t || t.dir !== "출금" || !(t.amt > 0)) return false;
+  if (!ATM_RE.test(String(t.name || "") + " " + String(t.cat || ""))) return false;
+  return !CASH_DONE_RE.test(String(t.note || ""));
+}
+function flaggedCashAll(){ return cashItems().filter(isCashFlag); }
+function flaggedCash(k){ return flaggedCashAll().filter(t => t.month === k); }
+
+/* 지출로 기록할 때 쓰는 결제수단 이름 — 시트 ‘지출 내역’에 이미 있는 이름을 그대로 쓴다 */
+function cashMethodName(){
+  const m = (DATA && DATA.methods) || [];
+  if (m.indexOf("현금·계좌") >= 0) return "현금·계좌";
+  if (m.indexOf("현금") >= 0) return "현금";
+  return "현금·계좌";
+}
+
+/* 입출금 비고 앞의 시각(13:01:34 ...) → 시간칸 값 */
+function cashTimeOf(t){
+  const m = String((t && t.note) || "").match(/(\d{1,2}):(\d{2})(:\d{2})?/);
+  if (!m) return "";
+  return ("0" + m[1]).slice(-2) + ":" + m[2];
+}
 
 /* 요약의 '확인 필요' → 그 건만 보이는 내역 화면으로 */
 function openFlaggedList(){
@@ -1141,7 +1202,7 @@ function updateCash(){
   let html = shown.map(t =>
     '<button class="lrow" data-cash="' + t.row + '" type="button">' +
       '<span class="ld num">' + mmdd(t.date) + '</span>' +
-      '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.bank || t.account) + (t.cat ? ' · ' + esc(t.cat) : '') + '</i></span>' +
+      '<span class="ln"><b>' + esc(t.name) + '</b><i>' + esc(t.bank || t.account) + (t.cat ? ' · ' + esc(t.cat) : '') + (isCashFlag(t) ? ' · 기록 필요' : '') + '</i></span>' +
       '<span class="la num' + (t.dir === "입금" ? ' cin' : '') + '">' +
         (t.dir === "입금" ? '+' : '−') + nf(t.amt) + '</span>' +
     '</button>').join("");
@@ -1347,6 +1408,114 @@ async function submitCashAdd(ev){
   btn.disabled = false;
   btn.textContent = "저장";
   err.textContent = (res && res.error ? res.error : "저장하지 못했습니다.");
+}
+
+/* ===== 현금(ATM) 출금 → 지출 기록 모달 ===== */
+function openCashExpense(row){
+  const t = cashItems().find(x => x.row === +row);
+  if (!t) return;
+  const cats = (DATA.budget.cats || []).map(c => c.name).concat(["이자·수수료"]);
+  const method = cashMethodName();
+
+  const html = sheetHead("현금 지출 기록",
+      esc(t.date) + " (" + dowOf(t.date) + ") · " + esc(t.bank || t.account) + " “" + esc(t.name) + "” " + nf(t.amt) + "원") +
+    '<form class="form" id="crf" novalidate>' +
+      '<div class="fld"><label for="rName">내용</label><input id="rName" type="text" placeholder="예: 결혼식 축의금" autocomplete="off" required></div>' +
+      '<div class="fld"><label for="rCat">카테고리</label><select id="rCat"><option value="">카테고리 고르기</option>' +
+        cats.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join("") + '</select></div>' +
+      '<div class="fld"><label for="rDate">날짜</label><div class="datewrap"><input id="rDate" type="date" value="' + t.date + '" required>' +
+        '<button type="button" id="rDateBack" class="chipb">출금일</button></div></div>' +
+      '<div class="fld"><label for="rTime">시간</label><input id="rTime" type="time" value="' + cashTimeOf(t) + '"></div>' +
+      '<div class="fld"><label>금액</label><div class="roline"><b class="num">' + nf(t.amt) + '원</b><span>출금한 금액 그대로</span></div></div>' +
+      '<div class="fld"><label>결제수단</label><div class="roline"><b>' + esc(method) + '</b><span>현금으로 쓴 지출</span></div></div>' +
+      '<div class="fld"><label for="rNote">비고</label><input id="rNote" type="text" placeholder="선택" autocomplete="off"></div>' +
+      '<div class="ferr" id="rErr"></div>' +
+      '<div class="acts" id="rActs"><button class="submit" id="rSave" type="submit">지출로 기록</button></div>' +
+      '<button class="skipbtn" id="rSkip" type="button">단순 인출(기록 안 함)</button>' +
+    '</form>' +
+    '<div class="sh-tot"><span>기록하면</span><b>지출 내역 1건 · 이 출금은 확인 필요에서 빠짐</b></div>';
+  openSheet(html, () => openCashExpense(t.row));
+
+  el("rDateBack").addEventListener("click", () => { el("rDate").value = t.date; });
+  el("crf").addEventListener("submit", ev => submitCashRecord(ev, t));
+  el("rSkip").addEventListener("click", () => skipCashRecord(t));
+  setTimeout(() => { if (el("rName")) el("rName").focus(); }, 260);
+}
+
+/* 입출금 비고에 표시([지출반영]·[확인완료])만 더한다 — 금액·날짜·잔액은 그대로 */
+async function markCashRow(t, tag){
+  const cur = String(t.note || "");
+  const note = CASH_DONE_RE.test(cur) ? cur : (cur ? cur + " · " + tag : tag);
+  try {
+    return await sendAction("editCash", {
+      row: t.row,
+      expect: { date: t.date, amount: t.amt, name: t.name },
+      note: note
+    });
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+async function submitCashRecord(ev, t){
+  ev.preventDefault();
+  const err = el("rErr"), btn = el("rSave"), skip = el("rSkip");
+  const name = el("rName").value.trim();
+  const cat = el("rCat").value;
+  const date = el("rDate").value;
+  const time = el("rTime").value || "";
+  const note = el("rNote").value.trim();
+
+  if (!name) return (err.textContent = "내용을 입력해 주세요.");
+  if (!cat) return (err.textContent = "카테고리를 골라 주세요.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return (err.textContent = "날짜를 골라 주세요.");
+
+  err.textContent = "";
+  btn.disabled = true;
+  btn.textContent = "기록 중…";
+  if (skip) skip.disabled = true;
+
+  const src = "현금 인출(" + (t.bank || t.account) + " " + mmdd(t.date) + ")";
+  const add = await sendAdd({
+    date, time, amount: t.amt, name, cat, method: cashMethodName(), kind: "현금",
+    note: note ? src + " · " + note : src
+  });
+  if (!add || !add.ok) {
+    btn.disabled = false;
+    btn.textContent = "지출로 기록";
+    if (skip) skip.disabled = false;
+    err.textContent = add && add.error ? "지출을 저장하지 못했습니다: " + add.error : "지출을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+    return;
+  }
+
+  const mark = await markCashRow(t, "[지출반영]");
+  await load(true);
+  if (mark && mark.ok) {
+    closeSheetsAll();
+    toast("현금 지출 " + nf(t.amt) + "원 기록 · 확인 필요에서 빠졌습니다");
+    return;
+  }
+  /* 지출은 들어갔는데 출금 줄에 표시를 남기지 못한 경우 — 두 번 기록되지 않게 다시 쓰지 못하게 한다 */
+  btn.disabled = true;
+  btn.textContent = "지출 기록됨";
+  err.textContent = "지출은 ‘지출 내역’에 들어갔습니다. 다만 이 출금 줄에 표시를 남기지 못해 확인 필요에 남아 있습니다." +
+    (mark && mark.error ? " (" + mark.error + ")" : "");
+}
+
+async function skipCashRecord(t){
+  const err = el("rErr"), btn = el("rSkip");
+  btn.disabled = true;
+  btn.textContent = "표시하는 중…";
+  const mark = await markCashRow(t, "[확인완료]");
+  await load(true);
+  if (mark && mark.ok) {
+    closeSheetsAll();
+    toast("지출로 기록하지 않고 확인 완료로 표시했습니다");
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = "단순 인출(기록 안 함)";
+  if (err) err.textContent = mark && mark.error ? mark.error : "표시하지 못했습니다.";
 }
 
 /* ================= 그리기: 고정비 ================= */
@@ -1991,7 +2160,7 @@ function showError(e){
 
 /* ================= 이벤트 ================= */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-cat],[data-method],[data-interest],[data-daylist],[data-day],[data-tx],[data-cash],[data-fixrow],[data-month],[data-view],[data-act],[data-goto],[data-flag]");
+  const t = ev.target.closest("[data-cat],[data-method],[data-interest],[data-daylist],[data-day],[data-tx],[data-cash],[data-cflag],[data-fixrow],[data-month],[data-view],[data-act],[data-goto],[data-flag]");
   if (!t) return;
   if (t.dataset.cat != null && t.dataset.cat !== "") return openCat(t.dataset.cat);
   if (t.dataset.method != null && t.dataset.method !== "") return openMethod(t.dataset.method);
@@ -2000,6 +2169,7 @@ document.addEventListener("click", ev => {
   if (t.dataset.day) return openDay(+t.dataset.day);
   if (t.dataset.tx) return openExpense(t.dataset.tx);
   if (t.dataset.cash) return openCashItem(t.dataset.cash);
+  if (t.dataset.cflag) return openCashExpense(t.dataset.cflag);
   if (t.dataset.flag) return openFlaggedList();
   if (t.dataset.fixrow) return openFixedItem(t.dataset.fixrow);
   if (t.dataset.month) { closeSheetsAll(); return setMonth(t.dataset.month); }

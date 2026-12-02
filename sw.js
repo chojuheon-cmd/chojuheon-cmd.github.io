@@ -1,5 +1,5 @@
 /* 가계부 PWA 서비스 워커 — 앱 껍데기만 캐시하고 데이터는 항상 새로 받는다 */
-const CACHE = "budget-shell-v14";
+const CACHE = "budget-shell-v15";
 const SHELL = [
   "./",
   "./index.html",
