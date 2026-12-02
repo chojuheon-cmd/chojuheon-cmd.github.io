@@ -60,12 +60,12 @@
 
   /* ---------- layout ---------- */
   /* 아래 여백: 하단 탭 바(56) + 플로팅 + 버튼(52)이 마지막 항목을 가리지 않게 */
-  .view{padding:12px 12px calc(var(--tabh) + 88px + env(safe-area-inset-bottom))}
+  .view{padding:12px 12px calc(var(--tabh) + 96px + env(safe-area-inset-bottom))}
   .wrap{max-width:920px; margin:0 auto}
   .grid{display:grid; grid-template-columns:1fr; gap:12px}
   .col{display:flex; flex-direction:column; gap:12px; min-width:0}
   @media (min-width:640px){
-    .view{padding:16px 18px calc(var(--tabh) + 88px + env(safe-area-inset-bottom))}
+    .view{padding:16px 18px calc(var(--tabh) + 96px + env(safe-area-inset-bottom))}
     .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px}
     .col{gap:14px}
   }
@@ -145,6 +145,18 @@
   .mrow .mn{font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .mrow .ma{font-size:13.5px; font-weight:700; text-align:right}
   .mrow .mp{font-size:11px; color:var(--muted); text-align:right}
+  .mrow .mn b{display:block; font-size:13.5px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .mrow .mn i{display:block; font-size:10.5px; color:var(--muted); font-style:normal; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+
+  /* 월간 수지·확인 필요 */
+  .kpis.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .flagrow{display:flex; align-items:center; gap:9px; width:100%; margin:0 0 10px; padding:11px 13px;
+    background:#fff8ec; border:1px solid #f0dcc0; border-radius:12px;
+    font:inherit; color:#8a5a13; font-size:13px; font-weight:600; text-align:left; cursor:pointer}
+  .flagrow:active{opacity:.7}
+  .flagrow .fdot{width:7px; height:7px; border-radius:50%; background:#c47a12; flex:0 0 auto}
+  .flagrow b{font-weight:800}
+  .flagrow .fgo{margin-left:auto; color:#b98b46; font-size:16px; line-height:1}
 
   /* month bars */
   .brow{display:grid; grid-template-columns:38px minmax(0,1fr) auto; gap:9px; align-items:center;
@@ -234,14 +246,16 @@
 
   /* ---------- tabs & fab ---------- */
   .tabs{
-    position:fixed; left:0; right:0; bottom:0; z-index:30; height:calc(var(--tabh) + env(safe-area-inset-bottom));
-    padding-bottom:env(safe-area-inset-bottom);
+    position:fixed; left:0; right:0; bottom:0; z-index:30;
+    height:auto; min-height:calc(var(--tabh) + env(safe-area-inset-bottom));
+    padding:7px 0 calc(8px + env(safe-area-inset-bottom));
     display:flex; background:rgba(255,255,255,.96); border-top:1px solid var(--line);
     backdrop-filter:saturate(180%) blur(12px); -webkit-backdrop-filter:saturate(180%) blur(12px);
   }
-  .tab{flex:1; border:0; background:transparent; font-size:12.5px; color:var(--muted); font-weight:600; cursor:pointer; padding:0}
+  .tab{flex:1; border:0; background:transparent; font-size:12.5px; line-height:1.2; color:var(--muted);
+    font-weight:600; cursor:pointer; padding:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px}
   .tab.on{color:var(--navy); font-weight:800}
-  .tab span{display:block; font-size:17px; line-height:1.1; margin-bottom:1px; font-weight:400}
+  .tab span{display:block; font-size:17px; line-height:1.05; font-weight:400}
   .fab{
     position:fixed; z-index:31; right:16px; bottom:calc(var(--tabh) + 16px + env(safe-area-inset-bottom));
     width:52px; height:52px; border-radius:50%; border:0; background:var(--navy); color:#fff;
@@ -452,6 +466,7 @@ const S = {
   q: "", scope: "month", cat: "", method: "", sort: "date",
   showZeroCats: false, listBuilt: false, limit: 80,
   cashQ: "", cashDir: "", cashCat: "", cashAcc: "", cashLimit: 60,
+  flag: "",
   loading: false
 };
 
@@ -581,7 +596,10 @@ const ACTION_FN = {
   editExpense: "apiEditExpense",
   deleteExpense: "apiDeleteExpense",
   editFixed: "apiEditFixed",
-  deleteFixed: "apiDeleteFixed"
+  deleteFixed: "apiDeleteFixed",
+  addCash: "apiAddCash",
+  editCash: "apiEditCash",
+  deleteCash: "apiDeleteCash"
 };
 
 async function sendAction(action, payload){
@@ -665,6 +683,24 @@ function renderSummary(){
   const hasPrev = (DATA.months || []).some(x => x.key === pk);
   const diff = spent - (pm.spent || 0);
 
+  /* 월간 수지 — 통장 입출금(들어오고 나간 돈) 기준. 위의 생활비 예산과는 다른 표입니다. */
+  const cst = cashMonthStats(k);
+  const cBal = (DATA.cash && DATA.cash.sumBal) || 0;
+  const lng = s => (s.length >= 10 ? ' long' : '');
+  const netTxt = (cst.net > 0 ? '+' : (cst.net < 0 ? '−' : '')) + nf(Math.abs(cst.net));
+  const cashCard = '<section class="card">' +
+    '<div class="card-h"><h2>' + (+k.slice(5,7)) + '월 수지</h2><span class="sub">통장 · ' + cst.count + '건</span></div>' +
+    '<div class="kpis two">' +
+      '<div class="kpi"><span>수입</span><b class="num in' + lng(nf(cst.in)) + '">' + nf(cst.in) + '</b></div>' +
+      '<div class="kpi"><span>지출</span><b class="num' + lng(nf(cst.out)) + '">' + nf(cst.out) + '</b></div>' +
+      '<div class="kpi"><span>순수지</span><b class="num' + (cst.net < 0 ? ' badn' : (cst.net > 0 ? ' in' : '')) + lng(netTxt) + '">' + netTxt + '</b></div>' +
+      '<div class="kpi"><span>계좌 잔액</span><b class="num' + lng(nf(cBal)) + '">' + nf(cBal) + '</b></div>' +
+    '</div>' +
+  '</section>';
+
+  /* 확인 필요 — 카테고리가 '기타'이거나 비고에 '확인 필요'가 들어간 건 */
+  const flagged = (DATA.tx || []).filter(t => t.month === k && (t.cat === "기타" || String(t.note || "").indexOf("확인 필요") >= 0));
+
   const gcls = rate >= 0.9 ? "bad" : (rate >= 0.7 ? "warn" : "");
 
   let html = '<section class="hero">' +
@@ -690,7 +726,7 @@ function renderSummary(){
           ? '같음'
           : '<b class="' + (diff > 0 ? 'up' : 'down') + '">' + (diff > 0 ? '+' : '−') + nf(Math.abs(diff)) + '원 (' + (diff > 0 ? '+' : '−') + pctOf(Math.abs(diff), pm.spent).toFixed(1) + '%)</b>') + '</div>'
       : '<div class="hcmp">전월 실적 없음</div>') +
-  '</section>';
+  '</section>' + cashCard;
 
   /* --- 일별 --- */
   const dayVals = [];
@@ -769,12 +805,15 @@ function renderSummary(){
   const mtotal = mm.reduce((s, x) => s + x.amt, 0);               /* 이자·수수료 제외 → 이번 달 지출과 같아야 한다 */
   const posSum = mm.filter(x => x.amt > 0).reduce((s, x) => s + x.amt, 0) || 1;
   let stack = "", mrows = "";
+  const cums = {};
+  (DATA.cardCum || []).forEach(c => { cums[c.method] = c; });
   mm.forEach((x, i) => {
     const c = PAL[i % PAL.length];
+    const cum = cums[x.name];
     stack += '<i style="width:' + (x.amt > 0 ? (x.amt / posSum * 100).toFixed(2) : 0) + '%;background:' + c + '"></i>';
     mrows += '<button class="mrow" data-method="' + esc(x.name) + '" type="button">' +
       '<span class="dot" style="background:' + c + '"></span>' +
-      '<span class="mn">' + esc(x.name) + '</span>' +
+      '<span class="mn">' + (cum ? '<b>' + esc(x.name) + '</b><i>누적 ' + nf(cum.amount) + '원</i>' : esc(x.name)) + '</span>' +
       '<span class="ma num">' + amtTxt(x.amt) + '</span>' +
       '<span class="mp num">' + (mtotal > 0 ? (x.amt / mtotal * 100).toFixed(1) + '%' : '—') + '</span>' +
     '</button>';
@@ -842,7 +881,11 @@ function renderSummary(){
         '</button></section>'
     : "";
 
-  el("viewSummary").innerHTML = '<div class="wrap"><div class="grid">' +
+  const flagRow = flagged.length
+    ? '<button class="flagrow" data-flag="1" type="button"><span class="fdot"></span>' +
+      '<span>내용 확인 필요 <b>' + flagged.length + '건</b></span><span class="fgo">›</span></button>'
+    : '';
+  el("viewSummary").innerHTML = '<div class="wrap">' + flagRow + '<div class="grid">' +
     '<div class="col">' + html + daily + catCard + '</div>' +
     '<div class="col">' + methodCard + monthCard + recentCard + fixedCard + interestCard + '</div>' +
   '</div></div>';
@@ -859,6 +902,7 @@ function renderList(force){
         '<div class="filters">' +
           '<button class="chipb" id="scopeMonth" data-scope="month" type="button">이번 달</button>' +
           '<button class="chipb" id="scopeAll" data-scope="all" type="button">전체</button>' +
+          '<button class="chipb" id="flagBtn" type="button">확인 필요</button>' +
           '<select class="sel" id="selCat"></select>' +
           '<select class="sel" id="selMethod"></select>' +
           '<button class="chipb" id="sortBtn" type="button">최신순</button>' +
@@ -885,6 +929,10 @@ function renderList(force){
     });
     el("scopeMonth").addEventListener("click", () => { S.scope = "month"; S.limit = 80; syncListControls(); updateList(); });
     el("scopeAll").addEventListener("click", () => { S.scope = "all"; S.limit = 80; syncListControls(); updateList(); });
+    el("flagBtn").addEventListener("click", () => {
+      S.flag = S.flag === "check" ? "" : "check";
+      S.limit = 80; syncListControls(); updateList();
+    });
 
     S.listBuilt = true;
   }
@@ -898,6 +946,8 @@ function syncListControls(){
   sm.classList.toggle("on", S.scope === "month");
   sa.classList.toggle("on", S.scope === "all");
   sm.textContent = shortMonth(S.month) + "만";
+  const fb = el("flagBtn");
+  if (fb) fb.classList.toggle("on", S.flag === "check");
   const sc = el("selCat"), sme = el("selMethod"), sb = el("sortBtn");
   if (sc) sc.value = S.cat;
   if (sme) sme.value = S.method;
@@ -910,6 +960,7 @@ function filteredTx(){
     if (S.scope === "month" && t.month !== S.month) return false;
     if (S.cat && t.cat !== S.cat) return false;
     if (S.method && t.method !== S.method) return false;
+    if (S.flag === "check" && !(t.cat === "기타" || String(t.note || "").indexOf("확인 필요") >= 0)) return false;
     if (q) {
       const hay = (t.name + " " + t.note + " " + t.cat + " " + t.method).toLowerCase();
       if (hay.indexOf(q) < 0) return false;
@@ -951,6 +1002,18 @@ function updateList(){
 /* ================= 그리기: 통장(입출금) ================= */
 const cashItems = () => ((DATA && DATA.cash && DATA.cash.items) || []);
 const cashAccounts = () => ((DATA && DATA.cash && DATA.cash.accounts) || []);
+
+/* 요약의 '확인 필요' → 그 건만 보이는 내역 화면으로 */
+function openFlaggedList(){
+  S.scope = "month";
+  S.flag = "check";
+  S.q = "";
+  S.cat = "";
+  S.method = "";
+  S.limit = 80;
+  S.listBuilt = false;
+  switchView("list");
+}
 
 function cashMonthKeys(){
   const keys = new Set(cashItems().map(t => t.month));
@@ -1012,9 +1075,9 @@ function cashCardsHtml(){
     '<div class="kpis">' +
       '<div class="kpi"><span>입금</span><b class="num in' + lng(inTxt) + '">' + inTxt + '</b></div>' +
       '<div class="kpi"><span>출금</span><b class="num' + lng(outTxt) + '">' + outTxt + '</b></div>' +
-      '<div class="kpi"><span>순액</span><b class="num' + (st.net < 0 ? ' badn' : '') + lng(netTxt) + '">' + netTxt + '</b></div>' +
+      '<div class="kpi"><span>순증감</span><b class="num' + (st.net < 0 ? ' badn' : '') + lng(netTxt) + '">' + netTxt + '</b></div>' +
     '</div>' +
-    '<div class="cnote">계좌 확인용 1원 거래까지 넣은 합계입니다.</div>' +
+    '<div class="cnote">계좌 확인용 1원 거래까지 넣은 합계입니다. 항목을 누르면 수정·삭제합니다.</div>' +
     '</section>';
   return accCard + monCard;
 }
@@ -1031,6 +1094,7 @@ function renderCash(){
         '<button class="chipb" data-cdir="출금" type="button">출금</button>' +
         '<select class="sel" id="cCat"></select>' +
         '<select class="sel" id="cAcc"></select>' +
+        '<button class="chipb" id="cashAdd" type="button">+ 입출금 추가</button>' +
       '</div>' +
       '<div class="lsum" id="csum"></div>' +
     '</div>' +
@@ -1053,6 +1117,7 @@ function renderCash(){
   el("cAcc").value = S.cashAcc;
   el("cCat").addEventListener("change", e => { S.cashCat = e.target.value; S.cashLimit = 60; updateCash(); });
   el("cAcc").addEventListener("change", e => { S.cashAcc = e.target.value; S.cashLimit = 60; updateCash(); });
+  el("cashAdd").addEventListener("click", openCashAdd);
 
   document.querySelectorAll("#viewCash [data-cdir]").forEach(b => {
     b.addEventListener("click", () => { S.cashDir = b.dataset.cdir || ""; S.cashLimit = 60; updateCash(); });
@@ -1094,22 +1159,194 @@ function updateCash(){
   if (more) more.addEventListener("click", () => { S.cashLimit += 120; updateCash(); });
 }
 
-/* 입출금 한 건 상세(읽기 전용) */
+/* 입출금 한 건 — 상세를 그대로 수정·삭제 */
 function openCashItem(row){
   const t = cashItems().find(x => x.row === +row);
   if (!t) return;
-  const sign = t.dir === "입금" ? "+" : "−";
-  const html = sheetHead("입출금 상세", esc(t.date) + " (" + dowOf(t.date) + ") · 시트 ‘입출금 내역’ " + t.row + "행") +
-    '<div class="bigamt num' + (t.dir === "입금" ? " cin" : "") + '">' + sign + nf(t.amt) +
-      '<small style="font-size:14px;font-weight:600;color:var(--muted)"> 원 · ' + esc(t.dir) + '</small></div>' +
-    '<dl class="kv">' +
-      '<dt>계좌</dt><dd>' + esc(t.account) + '</dd>' +
-      '<dt>거래내용</dt><dd>' + esc(t.name) + '</dd>' +
-      '<dt>분류</dt><dd>' + esc(t.cat || '—') + '</dd>' +
-      '<dt>거래 후 잔액</dt><dd class="num">' + (t.bal == null ? '—' : nf(t.bal) + '원') + '</dd>' +
-      '<dt>비고</dt><dd>' + esc(t.note || '—') + '</dd>' +
-    '</dl>';
+  const cats = cashCats().slice();
+  if (t.cat && cats.indexOf(t.cat) < 0) cats.unshift(t.cat);
+  const accs = cashAccounts().map(a => a.account);
+  if (t.account && accs.indexOf(t.account) < 0) accs.unshift(t.account);
+
+  const html = sheetHead("입출금 수정", esc(t.date) + " (" + dowOf(t.date) + ") · 시트 ‘입출금 내역’ " + t.row + "행") +
+    '<form class="form" id="cashf" novalidate>' +
+      '<div class="fld"><label for="kDate">날짜</label><input id="kDate" type="date" value="' + t.date + '" required></div>' +
+      '<div class="fld"><label for="kDir">구분</label><select id="kDir">' +
+        '<option value="입금"' + (t.dir === "입금" ? " selected" : "") + '>입금</option>' +
+        '<option value="출금"' + (t.dir !== "입금" ? " selected" : "") + '>출금</option></select></div>' +
+      '<div class="fld"><label for="kAcc">계좌</label><select id="kAcc">' +
+        accs.map(a => '<option value="' + esc(a) + '"' + (a === t.account ? " selected" : "") + '>' + esc(a) + '</option>').join("") +
+        '<option value="__etc">직접 입력</option></select></div>' +
+      '<div class="fld" id="kAccWrap" hidden><label for="kAccText">계좌</label><input id="kAccText" type="text" placeholder="예: 토스뱅크 1234-5678" autocomplete="off"></div>' +
+      '<div class="fld"><label for="kName">거래내용</label><input id="kName" type="text" value="' + esc(t.name) + '" autocomplete="off" required></div>' +
+      '<div class="fld"><label for="kAmt">금액</label><input id="kAmt" class="amt num" type="text" inputmode="numeric" value="' + nf(t.amt) + '" autocomplete="off" required></div>' +
+      '<div class="fld"><label for="kCat">분류</label><select id="kCat">' +
+        '<option value="">분류 없음</option>' +
+        cats.map(c => '<option value="' + esc(c) + '"' + (c === t.cat ? " selected" : "") + '>' + esc(c) + '</option>').join("") +
+        '<option value="__etc">직접 입력</option></select></div>' +
+      '<div class="fld" id="kCatWrap" hidden><label for="kCatText">분류</label><input id="kCatText" type="text" placeholder="예: 지출" autocomplete="off"></div>' +
+      '<div class="fld"><label for="kNote">비고</label><input id="kNote" type="text" value="' + esc(t.note) + '" placeholder="선택" autocomplete="off"></div>' +
+      '<div class="ferr" id="kErr"></div>' +
+      '<div id="kConfirm"></div>' +
+      '<div class="acts" id="kActs">' +
+        '<button class="submit" id="kSave" type="submit">저장</button>' +
+        '<button class="delbtn" id="kDel" type="button">삭제</button>' +
+      '</div>' +
+    '</form>' +
+    '<div class="sh-tot"><span>거래 후 잔액</span><b class="num">' + (t.bal == null ? '—' : nf(t.bal) + '원') + '</b></div>';
   openSheet(html, () => openCashItem(t.row));
+
+  bindCashForm();
+  el("cashf").addEventListener("submit", ev => submitCashEdit(ev, t));
+  el("kDel").addEventListener("click", () => {
+    askDelete("kActs", "kConfirm", "정말 삭제할까요? 시트 ‘입출금 내역’에서 이 줄이 빠집니다.",
+      t.name + " · " + nf(t.amt) + "원 · " + t.date, () => deleteCashNow(t));
+  });
+}
+
+function bindCashForm(){
+  const amt = el("kAmt");
+  amt.addEventListener("input", () => {
+    const digits = String(amt.value).replace(/[^0-9]/g, "").slice(0, 12);
+    amt.value = digits ? Number(digits).toLocaleString("ko-KR") : "";
+  });
+  el("kAcc").addEventListener("change", () => {
+    const w = el("kAccWrap");
+    w.hidden = el("kAcc").value !== "__etc";
+    if (!w.hidden) el("kAccText").focus();
+  });
+  el("kCat").addEventListener("change", () => {
+    const w = el("kCatWrap");
+    w.hidden = el("kCat").value !== "__etc";
+    if (!w.hidden) el("kCatText").focus();
+  });
+}
+
+function readCashForm(){
+  const sel = el("kAcc").value;
+  const account = sel === "__etc" ? (el("kAccText").value || "").trim() : sel;
+  const cs = el("kCat").value;
+  const cat = cs === "__etc" ? (el("kCatText").value || "").trim() : cs;
+  return {
+    date: el("kDate").value,
+    dir: el("kDir").value,
+    account: account,
+    name: el("kName").value.trim(),
+    amount: Number(String(el("kAmt").value).replace(/[^0-9]/g, "")),
+    cat: cat,
+    note: el("kNote").value.trim()
+  };
+}
+
+async function submitCashEdit(ev, t){
+  ev.preventDefault();
+  const err = el("kErr"), btn = el("kSave");
+  const f = readCashForm();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return (err.textContent = "날짜를 골라 주세요.");
+  if (!f.account) return (err.textContent = "계좌를 입력해 주세요.");
+  if (!f.name) return (err.textContent = "거래내용을 입력해 주세요.");
+  if (!f.amount) return (err.textContent = "금액을 입력해 주세요.");
+
+  err.textContent = "";
+  btn.disabled = true;
+  btn.textContent = "저장 중…";
+  const res = await sendAction("editCash", {
+    row: t.row,
+    expect: { date: t.date, amount: t.amt, name: t.name },
+    date: f.date, dir: f.dir, account: f.account, name: f.name, amount: f.amount, cat: f.cat, note: f.note
+  });
+  if (res && res.ok){
+    closeSheetsAll();
+    S.month = res.month || S.month;
+    await load(true);
+    toast("입출금을 수정했습니다 · " + f.name + " " + nf(f.amount) + "원");
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = "저장";
+  err.textContent = (res && res.error ? res.error : "수정하지 못했습니다.");
+  await load(true);
+}
+
+async function deleteCashNow(t){
+  const err = el("kErr");
+  const res = await sendAction("deleteCash", {
+    row: t.row,
+    expect: { date: t.date, amount: t.amt, name: t.name }
+  });
+  if (res && res.ok){
+    closeSheetsAll();
+    await load(true);
+    toast("입출금을 삭제했습니다 · " + t.name + " " + nf(t.amt) + "원");
+    return;
+  }
+  if (err) err.textContent = (res && res.error ? res.error : "삭제하지 못했습니다.");
+  const acts = el("kActs"), box = el("kConfirm");
+  if (box) box.innerHTML = "";
+  if (acts) acts.hidden = false;
+  await load(true);
+}
+
+function openCashAdd(){
+  const today = (DATA && DATA.today) || "";
+  const defDate = (today && S.month === today.slice(0,7)) ? today : S.month + "-01";
+  const accs = cashAccounts().map(a => a.account);
+  if (S.cashAcc && accs.indexOf(S.cashAcc) < 0) accs.push(S.cashAcc);
+  const cats = cashCats();
+  const html = sheetHead("입출금 추가", "시트 ‘입출금 내역’ 거래 맨 끝에 한 줄로 들어갑니다") +
+    '<form class="form" id="cashf" novalidate>' +
+      '<div class="fld"><label for="kDate">날짜</label><div class="datewrap"><input id="kDate" type="date" value="' + defDate + '" required>' +
+        '<button type="button" id="kToday" class="chipb">오늘</button></div></div>' +
+      '<div class="fld"><label for="kDir">구분</label><select id="kDir">' +
+        '<option value="출금">출금</option><option value="입금">입금</option></select></div>' +
+      '<div class="fld"><label for="kAcc">계좌</label><select id="kAcc">' +
+        accs.map(a => '<option value="' + esc(a) + '"' + (a === S.cashAcc ? " selected" : "") + '>' + esc(a) + '</option>').join("") +
+        '<option value="__etc"' + (accs.length ? "" : " selected") + '>직접 입력</option></select></div>' +
+      '<div class="fld" id="kAccWrap"' + (accs.length ? " hidden" : "") + '><label for="kAccText">계좌</label><input id="kAccText" type="text" placeholder="예: 토스뱅크 1234-5678" autocomplete="off"></div>' +
+      '<div class="fld"><label for="kName">거래내용</label><input id="kName" type="text" placeholder="예: 현금 지출 · 이자" autocomplete="off" required></div>' +
+      '<div class="fld"><label for="kAmt">금액</label><input id="kAmt" class="amt num" type="text" inputmode="numeric" placeholder="0" autocomplete="off" required></div>' +
+      '<div class="fld"><label for="kCat">분류</label><select id="kCat">' +
+        '<option value="">분류 없음</option>' +
+        cats.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join("") +
+        '<option value="__etc">직접 입력</option></select></div>' +
+      '<div class="fld" id="kCatWrap" hidden><label for="kCatText">분류</label><input id="kCatText" type="text" placeholder="예: 지출" autocomplete="off"></div>' +
+      '<div class="fld"><label for="kNote">비고</label><input id="kNote" type="text" placeholder="선택" autocomplete="off"></div>' +
+      '<div class="ferr" id="kErr"></div>' +
+      '<button class="submit" id="kSave" type="submit">저장</button>' +
+    '</form>';
+  openSheet(html, () => openCashAdd());
+
+  bindCashForm();
+  el("kToday").addEventListener("click", () => { if (today) el("kDate").value = today; });
+  el("cashf").addEventListener("submit", submitCashAdd);
+  setTimeout(() => { const a = el("kAmt"); if (a) a.focus(); }, 260);
+}
+
+async function submitCashAdd(ev){
+  ev.preventDefault();
+  const err = el("kErr"), btn = el("kSave");
+  const f = readCashForm();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return (err.textContent = "날짜를 골라 주세요.");
+  if (!f.account) return (err.textContent = "계좌를 입력해 주세요.");
+  if (!f.name) return (err.textContent = "거래내용을 입력해 주세요.");
+  if (!f.amount) return (err.textContent = "금액을 입력해 주세요.");
+
+  err.textContent = "";
+  btn.disabled = true;
+  btn.textContent = "저장 중…";
+  const res = await sendAction("addCash", {
+    date: f.date, dir: f.dir, account: f.account, name: f.name, amount: f.amount, cat: f.cat, note: f.note
+  });
+  if (res && res.ok){
+    closeSheetsAll("cash");
+    S.month = res.month || S.month;
+    await load(true);
+    toast(f.dir + " " + nf(f.amount) + "원 저장 · " + monthLabel(res.month || f.date.slice(0,7)));
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = "저장";
+  err.textContent = (res && res.error ? res.error : "저장하지 못했습니다.");
 }
 
 /* ================= 그리기: 고정비 ================= */
@@ -1754,7 +1991,7 @@ function showError(e){
 
 /* ================= 이벤트 ================= */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-cat],[data-method],[data-interest],[data-daylist],[data-day],[data-tx],[data-cash],[data-fixrow],[data-month],[data-view],[data-act],[data-goto]");
+  const t = ev.target.closest("[data-cat],[data-method],[data-interest],[data-daylist],[data-day],[data-tx],[data-cash],[data-fixrow],[data-month],[data-view],[data-act],[data-goto],[data-flag]");
   if (!t) return;
   if (t.dataset.cat != null && t.dataset.cat !== "") return openCat(t.dataset.cat);
   if (t.dataset.method != null && t.dataset.method !== "") return openMethod(t.dataset.method);
@@ -1763,6 +2000,7 @@ document.addEventListener("click", ev => {
   if (t.dataset.day) return openDay(+t.dataset.day);
   if (t.dataset.tx) return openExpense(t.dataset.tx);
   if (t.dataset.cash) return openCashItem(t.dataset.cash);
+  if (t.dataset.flag) return openFlaggedList();
   if (t.dataset.fixrow) return openFixedItem(t.dataset.fixrow);
   if (t.dataset.month) { closeSheetsAll(); return setMonth(t.dataset.month); }
   if (t.dataset.view) return switchView(t.dataset.view);
@@ -1784,7 +2022,7 @@ el("mNext").addEventListener("click", () => {
 });
 el("mLabel").addEventListener("click", openMonths);
 el("refresh").addEventListener("click", refreshNow);
-el("fab").addEventListener("click", openAdd);
+el("fab").addEventListener("click", () => (S.view === "cash" ? openCashAdd() : openAdd()));
 el("scrim").addEventListener("click", closeSheet);
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeSheet(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && DATA) load(true); });
