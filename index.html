@@ -983,7 +983,7 @@ function filteredTx(){
   if (S.flag === "check" && !S.cat && !S.method) {
     flaggedCashAll().forEach(t => {
       if (S.scope === "month" && t.month !== S.month) return;
-      if (q && (t.name + " " + t.note + " " + t.cat).toLowerCase().indexOf(q) < 0) return;
+      if (q && (t.name + " " + t.note + " " + t.cat + " " + (t.bank || "") + " " + (t.account || "")).toLowerCase().indexOf(q) < 0) return;
       rows.push(Object.assign({}, t, { cash: true, method: cashMethodName() }));
     });
   }
